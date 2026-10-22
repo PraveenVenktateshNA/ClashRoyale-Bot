@@ -22,7 +22,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from cards import CARDS, IS_SPELL, N_CARDS, COSTS, KING_HP, PRINCESS_HP
+from cards import (COSTS, IS_SPELL, MAX_LEVEL, N_CARDS, START_LEVEL,
+                   TRAINING_CAMP_DECK, max_hp)
 
 # ---------------------------------------------------------------- geometry
 
@@ -64,6 +65,9 @@ def _vector_layout():
     add("enemy_seen", N_CARDS)  # cards the enemy has revealed
     add("enemy_next", N_CARDS)  # predicted next 4 from the cycle, as multi-hot
     add("enemy_afford", N_CARDS)  # seen cards they can currently pay for
+    add("own_levels", N_CARDS)    # our card levels / MAX_LEVEL
+    add("enemy_levels", N_CARDS)  # theirs, read off the level badge
+    add("level_edge", 1)          # mean(ours) - mean(theirs), centred at 0.5
     return layout, i
 
 VEC, N_VEC = _vector_layout()
@@ -95,6 +99,14 @@ class Unit:
     x: float
     y: float
     hp_frac: float   # 0..1, read off the health bar by perception
+    level: int = START_LEVEL   # from the level badge next to the health bar
+
+    @property
+    def hp(self) -> float:
+        """Absolute HP = health-bar fraction x max HP at this unit's level.
+        Perception can only see the fraction, so the level is what turns it
+        into a number the simulator and the scripted bot can reason with."""
+        return self.hp_frac * max_hp(self.card_id, self.level)
 
     @property
     def tile(self):
@@ -114,15 +126,24 @@ class OpponentModel:
     elixir: float = 5.0
     cards_seen: list = field(default_factory=list)   # in first-play order
     play_log: list = field(default_factory=list)     # (t, card_id)
+    # Card levels, learned from the level badge as each card is first seen.
+    # Unseen cards are assumed to match our own level, which is what ladder
+    # matchmaking roughly delivers.
+    levels: dict = field(default_factory=dict)       # card_id -> level
 
     def tick(self, dt: float, rate: float):
         self.elixir = min(ELIXIR_MAX, self.elixir + dt * rate / ELIXIR_PERIOD_1X)
 
-    def observe_play(self, t: float, card_id: int):
+    def observe_play(self, t: float, card_id: int, level: int = None):
         self.elixir = max(0.0, self.elixir - COSTS[card_id])
         self.play_log.append((t, card_id))
         if card_id not in self.cards_seen:
             self.cards_seen.append(card_id)
+        if level is not None:
+            self.levels[card_id] = level
+
+    def level_of(self, card_id: int, default: int = START_LEVEL) -> int:
+        return self.levels.get(card_id, default)
 
     def predicted_next(self, k: int = 4) -> list:
         """The next k cards they will draw, if we know the full cycle."""
@@ -157,6 +178,11 @@ class State:
     own_towers: list = field(default_factory=lambda: [1.0, 1.0, 1.0])   # L, R, King
     enemy_towers: list = field(default_factory=lambda: [1.0, 1.0, 1.0])
     enemy: OpponentModel = field(default_factory=OpponentModel)
+    # Our card levels, indexed by card id. A fresh account is all level 1;
+    # this rises as the account upgrades, and the policy sees it, so a
+    # checkpoint stays valid as the cards level up.
+    own_levels: list = field(default_factory=lambda: [START_LEVEL] * N_CARDS)
+    king_level: int = START_LEVEL
 
     # ------------------------------------------------------------ encoding
 
@@ -201,6 +227,14 @@ class State:
         put("enemy_seen", _multi_hot(self.enemy.cards_seen))
         put("enemy_next", _multi_hot(self.enemy.predicted_next(4)))
         put("enemy_afford", _multi_hot(self.enemy.affordable()))
+
+        ours = np.asarray(self.own_levels, dtype=np.float32)
+        theirs = np.asarray([self.enemy.level_of(c, int(ours[c]))
+                             for c in range(N_CARDS)], dtype=np.float32)
+        put("own_levels", ours / MAX_LEVEL)
+        put("enemy_levels", theirs / MAX_LEVEL)
+        # Centred at 0.5 so "even levels" is a neutral input rather than zero.
+        put("level_edge", 0.5 + (ours.mean() - theirs.mean()) / (2 * MAX_LEVEL))
         return sp, v
 
     @staticmethod
@@ -261,9 +295,11 @@ def _multi_hot(ids):
     return v
 
 
-def initial_state(deck=None) -> State:
-    deck = deck or list(range(8))
-    return State(hand=deck[:4], next_card=deck[4])
+def initial_state(deck=None, level: int = START_LEVEL) -> State:
+    """Default is a fresh account: the Training Camp 8, all at level 1."""
+    deck = deck or list(TRAINING_CAMP_DECK)
+    return State(hand=deck[:4], next_card=deck[4],
+                 own_levels=[level] * N_CARDS, king_level=level)
 
 
 if __name__ == "__main__":
