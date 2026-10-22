@@ -1,0 +1,113 @@
+"""Checks on the state layer. Run: python -m pytest test_state.py -q
+
+These are rule tests, not strategy tests. If one of these breaks, every
+downstream component is silently wrong, so they are worth having from day one.
+"""
+
+import numpy as np
+
+from cards import COSTS, N_CARDS, BY_NAME
+from state import (ARENA_H, ARENA_W, ELIXIR_MAX, NOOP, N_ACTIONS, N_VEC,
+                   OWN_HALF_MIN_Y, RIVER_ROWS, SPATIAL_SHAPE, OpponentModel,
+                   State, Unit, decode_action, encode_action, elixir_rate,
+                   initial_state)
+
+
+def test_action_codec_roundtrips():
+    for a in (0, 1, 500, N_ACTIONS - 2):
+        card_id, x, y = decode_action(a)
+        assert encode_action(card_id, x, y) == a
+    assert decode_action(NOOP) is None
+
+
+def test_tensor_shapes_are_fixed():
+    sp, v = initial_state().to_tensor()
+    assert sp.shape == SPATIAL_SHAPE and sp.dtype == np.float32
+    assert v.shape == (N_VEC,) and v.dtype == np.float32
+
+
+def test_units_sign_by_team():
+    s = initial_state()
+    knight = BY_NAME["Knight"].id
+    s.units = [Unit(knight, +1, 5, 20, 1.0), Unit(knight, -1, 5, 10, 0.25)]
+    sp, _ = s.to_tensor()
+    assert sp[knight, 20, 5] == 1.0
+    assert sp[knight, 10, 5] == -0.25
+
+
+def test_cannot_afford_is_masked_out():
+    s = initial_state()
+    s.own_elixir = 0.0
+    assert s.legal_actions().tolist() == [NOOP], "broke with zero elixir"
+    s.own_elixir = ELIXIR_MAX
+    assert len(s.legal_actions()) > 1
+
+
+def test_only_cards_in_hand_are_legal():
+    s = initial_state()
+    s.own_elixir = ELIXIR_MAX
+    mask = s.action_mask()
+    for card_id in range(N_CARDS):
+        lo, hi = card_id * ARENA_W * ARENA_H, (card_id + 1) * ARENA_W * ARENA_H
+        in_hand = card_id in s.hand
+        assert mask[lo:hi].any() == in_hand, f"card {card_id} in_hand={in_hand}"
+
+
+def test_troops_confined_to_own_half_spells_are_not():
+    s = initial_state(deck=[BY_NAME["Knight"].id, BY_NAME["Arrows"].id, 4, 5, 6, 7, 8, 9])
+    s.own_elixir = ELIXIR_MAX
+    knight, arrows = BY_NAME["Knight"].id, BY_NAME["Arrows"].id
+
+    assert s.action_mask()[encode_action(knight, 9, ARENA_H - 2)]
+    assert not s.action_mask()[encode_action(knight, 9, 2)], "knight in enemy half"
+    assert not s.action_mask()[encode_action(knight, 9, RIVER_ROWS[0])], "knight in river"
+    assert s.action_mask()[encode_action(arrows, 9, 2)], "arrows should reach anywhere"
+
+
+def test_own_half_boundary_is_exact():
+    s = initial_state()
+    s.own_elixir = ELIXIR_MAX
+    knight = s.hand[0]
+    m = s.action_mask()
+    assert not m[encode_action(knight, 9, OWN_HALF_MIN_Y - 1)]
+    assert m[encode_action(knight, 9, OWN_HALF_MIN_Y)]
+
+
+def test_elixir_regenerates_and_caps():
+    s = initial_state()
+    s.own_elixir = 0.0
+    s.advance_clock(2.8)
+    assert abs(s.own_elixir - 1.0) < 1e-6, s.own_elixir
+    s.advance_clock(600.0)
+    assert s.own_elixir == ELIXIR_MAX
+
+
+def test_elixir_rate_doubles_then_triples():
+    assert elixir_rate(0.0) == 1.0
+    assert elixir_rate(119.0) == 1.0
+    assert elixir_rate(121.0) == 2.0
+    assert elixir_rate(301.0) == 3.0
+
+
+def test_opponent_elixir_is_computed_not_guessed():
+    o = OpponentModel(elixir=10.0)
+    giant = BY_NAME["Giant"].id
+    o.observe_play(t=5.0, card_id=giant)
+    assert o.elixir == 10.0 - COSTS[giant]
+    assert o.cards_seen == [giant]
+    o.tick(2.8, rate=1.0)
+    assert abs(o.elixir - (10.0 - COSTS[giant] + 1.0)) < 1e-6
+
+
+def test_opponent_cycle_prediction_needs_full_deck():
+    o = OpponentModel()
+    assert o.predicted_next() == []
+    for i in range(8):
+        o.observe_play(t=float(i), card_id=i)
+    assert len(o.predicted_next(4)) == 4, "8 cards seen -> cycle is known"
+
+
+def test_opponent_affordability():
+    o = OpponentModel(elixir=3.0)
+    o.cards_seen = [BY_NAME["Giant"].id, BY_NAME["Goblins"].id]
+    assert o.affordable() == [BY_NAME["Goblins"].id], "giant costs 5"
