@@ -8,8 +8,9 @@ import numpy as np
 
 import pytest
 
-from cards import (BY_NAME, CARDS, COSTS, MAX_LEVEL, N_CARDS,
-                   TRAINING_CAMP_DECK, max_hp, stat_at_level, tower_hp)
+from cards import (BY_NAME, CARDS, COSTS, MAX_LEVEL, N_CARDS, START_LEVELS,
+                   STARTING_LEVEL, TRAINING_CAMP_DECK, Rarity, damage, max_hp,
+                   scale, tower_hp)
 from state import (ARENA_H, ARENA_W, ELIXIR_MAX, NOOP, N_ACTIONS, N_VEC,
                    OWN_HALF_MIN_Y, RIVER_ROWS, SPATIAL_SHAPE, VEC,
                    OpponentModel, State, Unit, decode_action, encode_action,
@@ -54,45 +55,87 @@ def test_card_roster_is_the_arena_1_twelve():
     assert all(CARDS[c].arena == 0 for c in TRAINING_CAMP_DECK)
 
 
-def test_level_scaling_is_ten_percent_compounding():
-    assert stat_at_level(100, 1) == 100, "level 1 is the base"
-    assert stat_at_level(100, 2) == 110
-    assert stat_at_level(100, 11) == round(100 * 1.1 ** 10) == 259
-    with pytest.raises(ValueError):
-        stat_at_level(100, MAX_LEVEL + 1)
-    with pytest.raises(ValueError):
-        stat_at_level(100, 0)
+def test_rarity_starting_levels():
+    assert STARTING_LEVEL[Rarity.COMMON] == 1
+    assert STARTING_LEVEL[Rarity.RARE] == 3
+    assert STARTING_LEVEL[Rarity.EPIC] == 6
+    assert STARTING_LEVEL[Rarity.LEGENDARY] == 9
+    assert STARTING_LEVEL[Rarity.CHAMPION] == 11
+    assert BY_NAME["Knight"].start_level == 1, "common"
+    assert BY_NAME["Giant"].start_level == 3, "rare"
 
 
-def test_fresh_account_defaults_to_level_1():
-    knight = BY_NAME["Knight"].id
-    assert max_hp(knight) == BY_NAME["Knight"].hp, "default level must be 1"
-    assert max_hp(knight, 11) > 2.5 * max_hp(knight, 1), "lvl 11 is 2.59x"
+def test_scaling_is_measured_from_the_cards_own_start_level():
+    assert scale(100, 1, start_level=1) == 100
+    assert scale(100, 2, start_level=1) == 110
+    assert scale(100, 3, start_level=3) == 100, "a rare at 3 is AT its base"
+    assert scale(100, 4, start_level=3) == 110
+    # A rare at 3 and a common at 1 with the same base are equally strong.
+    assert scale(100, 3, 3) == scale(100, 1, 1)
+    with pytest.raises(ValueError):
+        scale(100, MAX_LEVEL + 1, 1)
+    with pytest.raises(ValueError):
+        scale(100, 2, start_level=3), "below a rare's start level"
+
+
+def test_base_stats_are_not_inflated_for_rares():
+    giant = BY_NAME["Giant"]
+    assert max_hp(giant.id) == giant.hp, "default is level 3, its base"
+    assert max_hp(giant.id, 3) == giant.hp
+    # The old bug: scaling a rare from level 1 added 1.1^2 = 21% at level 3.
+    assert max_hp(giant.id, 11) == round(giant.hp * 1.1 ** 8), "8 steps, not 10"
+    knight = BY_NAME["Knight"]
+    assert max_hp(knight.id, 11) == round(knight.hp * 1.1 ** 10), "10 steps"
+
+
+def test_fresh_account_uses_rarity_starting_levels():
+    assert START_LEVELS == [c.start_level for c in CARDS]
+    s = initial_state()
+    for c in CARDS:
+        assert s.own_levels[c.id] == c.start_level
     assert tower_hp(1) == 1400
+
+
+def test_upgrades_add_steps_to_every_card():
+    s = initial_state(upgrades=2)
+    assert s.own_levels[BY_NAME["Knight"].id] == 3, "common 1 -> 3"
+    assert s.own_levels[BY_NAME["Giant"].id] == 5, "rare 3 -> 5"
+    assert max(initial_state(upgrades=99).own_levels) == MAX_LEVEL, "clamped"
 
 
 def test_unit_hp_uses_its_own_level():
     knight = BY_NAME["Knight"].id
-    low = Unit(knight, +1, 5, 20, hp_frac=1.0, level=1)
+    low = Unit(knight, +1, 5, 20, hp_frac=1.0)                # start level
     high = Unit(knight, -1, 5, 10, hp_frac=1.0, level=3)
-    assert low.hp == max_hp(knight, 1)
-    assert high.hp == pytest.approx(max_hp(knight, 1) * 1.1 ** 2, rel=1e-3)
-    half = Unit(knight, +1, 5, 20, hp_frac=0.5, level=1)
+    assert low.hp == max_hp(knight)
+    assert high.hp == pytest.approx(max_hp(knight) * 1.1 ** 2, rel=1e-3)
+    half = Unit(knight, +1, 5, 20, hp_frac=0.5)
     assert half.hp == pytest.approx(low.hp / 2)
 
 
-def test_level_features_reach_the_vector():
-    s = initial_state(level=1)
-    lo, hi = VEC["level_edge"]
-    assert s.to_tensor()[1][lo:hi][0] == 0.5, "even levels is neutral"
+def test_unseen_enemy_card_falls_back_to_its_start_level():
+    o = OpponentModel()
+    assert o.level_of(BY_NAME["Giant"].id) == 3, "rare, not 1"
+    assert o.level_of(BY_NAME["Knight"].id) == 1
 
-    s.enemy.levels = {c: 5 for c in range(N_CARDS)}   # they out-level us
-    edge = s.to_tensor()[1][lo:hi][0]
-    assert edge < 0.5, "being out-levelled must read as a disadvantage"
 
-    s2 = initial_state(level=9)
-    s2.enemy.levels = {c: 1 for c in range(N_CARDS)}
-    assert s2.to_tensor()[1][lo:hi][0] > 0.5
+def test_level_features_compare_upgrade_steps_not_raw_numbers():
+    lo, _ = VEC["level_edge"]
+    s = initial_state()
+    assert s.to_tensor()[1][lo] == pytest.approx(0.5), "even is neutral"
+
+    # Raw-number comparison would call a level-3 rare an advantage over a
+    # level-1 common. Steps-above-start correctly calls this even.
+    own_lo, own_hi = VEC["own_levels"]
+    v = s.to_tensor()[1]
+    assert np.allclose(v[own_lo:own_hi], 0.0), "fresh account = zero upgrades"
+
+    s.enemy.levels = {c: s.own_levels[c] + 4 for c in range(N_CARDS)}
+    assert s.to_tensor()[1][lo] < 0.5, "out-levelled is a disadvantage"
+
+    s2 = initial_state(upgrades=6)
+    s2.enemy.levels = {c: l for c, l in enumerate(START_LEVELS)}
+    assert s2.to_tensor()[1][lo] > 0.5
 
 
 def test_cannot_afford_is_masked_out():

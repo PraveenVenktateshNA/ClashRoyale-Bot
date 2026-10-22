@@ -1,7 +1,7 @@
 # clash-royale-bot
 
 Goal: a bot that crosses Arena 1 (400 trophies). Scope frozen at the 12
-cards a fresh account owns, all at level 1.
+cards a fresh account owns, at their starting levels.
 Full plan in [ROADMAP.md](ROADMAP.md).
 
 ## Status
@@ -9,7 +9,7 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 | Piece | File | State |
 |---|---|---|
 | Arena 1 card table (12 cards, level-aware) | `cards.py` | done, stats need calibration |
-| State / tensor / legality mask | `state.py` | done, 18 tests passing |
+| State / tensor / legality mask | `state.py` | done, 22 tests passing |
 | Device plumbing (adb taps) | `capture.py` | **next — blocked on an Android device** |
 | Perception (frame → State) | `perceive.py` | not started |
 | Scripted bot | `scripted.py` | not started |
@@ -20,7 +20,7 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest -q      # 18 passed
+.venv/bin/python -m pytest -q      # 22 passed
 .venv/bin/python state.py          # prints tensor + action-space sizes
 ```
 
@@ -50,13 +50,32 @@ plus the 4 **Goblin Stadium** unlocks (Spear Goblins, Goblins, Goblin Hut,
 Goblin Cage). The Training Camp 8 are a legal deck on their own, so that is
 the default deck.
 
-All stats in `cards.py` are **level 1**, and every lookup goes through
-`stat_at_level()`, which applies Clash Royale's +10% compounding per level.
-Level 11 is 2.59× level 1 — using level-11 numbers on a fresh account would
-have made the simulator wrong by a factor of two and a half, and perception
-wrong by the same amount, since absolute HP is health-bar fraction × max HP
-*at that unit's level*. `Unit.level` comes from the level badge next to the
-health bar; `OpponentModel.levels` records theirs as each card is first seen.
+Levels are shared across rarities but each rarity *starts* at a different
+number, so equal-level cards are equally strong:
+
+| rarity | starts at |
+|---|---|
+| common | 1 |
+| rare | 3 |
+| epic | 6 |
+| legendary | 9 |
+| champion | 11 |
+
+A fresh account therefore holds commons at level 1 and rares at level 3 —
+**not everything at 1**. Stats in `cards.py` are each card's value *at its own
+starting level*, and `scale()` applies +10% compounding from there:
+`base × 1.1^(level − start_level)`. Scaling a rare from level 1 instead would
+inflate it by 1.1³ = 33%.
+
+Absolute HP is health-bar fraction × max HP *at that unit's level*, so the
+level matters as much as the card identity. `Unit.level` comes from the level
+badge next to the health bar; `OpponentModel.levels` records theirs as each
+card is first seen, defaulting to that card's starting level when unseen.
+
+The network is fed **upgrade steps above start**, not raw level numbers —
+otherwise a level-3 rare would read as an advantage over a level-1 common when
+in fact they are even. `initial_state(upgrades=n)` adds n levels to every
+card, which models an upgraded account honestly.
 
 ## Your side: Phase 0 (do this next)
 
