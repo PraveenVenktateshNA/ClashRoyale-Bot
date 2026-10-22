@@ -8,11 +8,16 @@ Arena 1 / Goblin Stadium unlocks:
 Nothing else goes in here until the whole pipeline works end to end -- see
 ROADMAP.md, "scope creep" under Risks.
 
-LEVELS. A fresh account plays level-1 cards, not level 11, so the stats below
-are LEVEL 1 base values and every lookup goes through `stat_at_level()`. Clash
-Royale scales HP and damage by +10% compounding per level, so level n is
-base * 1.1^(n-1) -- level 11 is 2.59x level 1, which is why using level-11
-numbers would have made the simulator wrong by a factor of two and a half.
+LEVELS. Card levels are shared across rarities but each rarity *starts* at a
+different number, so that equal-level cards are equally strong:
+
+    common 1, rare 3, epic 6, legendary 9, champion 11
+
+So the stats below are each card's value AT ITS OWN STARTING LEVEL -- a
+common's level 1 and a rare's level 3 -- and scaling is
+base * 1.1^(level - starting_level), not 1.1^(level - 1). Getting this wrong
+inflates every rare by 1.1^3 = 33%, and a fresh account's level-11 lookups
+would be off by 2.59x in the other direction.
 
 All numbers are approximate and marked CALIBRATE: they get fitted from
 recorded match data in Phase 2.5. They exist so the simulator and the
@@ -24,7 +29,6 @@ from enum import Enum
 
 LEVEL_SCALE = 1.1       # +10% per level, compounding
 MAX_LEVEL = 14
-START_LEVEL = 1         # a fresh account
 
 
 class Kind(Enum):
@@ -37,6 +41,19 @@ class Rarity(Enum):
     COMMON = "common"
     RARE = "rare"
     EPIC = "epic"
+    LEGENDARY = "legendary"
+    CHAMPION = "champion"
+
+
+# The level each rarity is unlocked at. Levels are normalised across rarities:
+# a rare at 3 is as strong as a common at 1, which is why they share a scale.
+STARTING_LEVEL = {
+    Rarity.COMMON: 1,
+    Rarity.RARE: 3,
+    Rarity.EPIC: 6,
+    Rarity.LEGENDARY: 9,
+    Rarity.CHAMPION: 11,
+}
 
 
 @dataclass(frozen=True)
@@ -47,8 +64,8 @@ class Card:
     kind: Kind
     rarity: Rarity
     count: int          # units spawned per deploy (Archers=2, Goblins=3, ...)
-    hp: int             # per unit AT LEVEL 1; 0 for spells      CALIBRATE
-    damage: int         # per hit per unit AT LEVEL 1            CALIBRATE
+    hp: int             # per unit AT ITS STARTING LEVEL; 0 for spells  CALIBRATE
+    damage: int         # per hit per unit AT ITS STARTING LEVEL        CALIBRATE
     hits_air: bool      # can it target air units
     is_air: bool        # is it itself an air unit
     speed: float        # tiles/sec: 0.6 slow .. 1.2 very fast   CALIBRATE
@@ -56,6 +73,12 @@ class Card:
     hit_speed: float    # seconds between hits                   CALIBRATE
     lifetime: float = 0.0   # buildings only, seconds            CALIBRATE
     arena: int = 0          # 0 = training camp, 1 = Goblin Stadium
+
+    @property
+    def start_level(self) -> int:
+        """The level this card is unlocked at: 1 for commons, 3 for rares.
+        A fresh account owns every card at exactly this level."""
+        return STARTING_LEVEL[self.rarity]
 
 
 # fmt: off
@@ -93,8 +116,11 @@ IS_BUILDING = [c.kind is Kind.BUILDING for c in CARDS]
 TRAINING_CAMP_DECK = [c.id for c in CARDS if c.arena == 0]
 assert len(TRAINING_CAMP_DECK) == 8
 
-# Towers also scale with KING level, which is separate from card levels and
-# starts at 1 on a fresh account.                            CALIBRATE
+# The level a fresh account owns each card at: commons 1, rares 3.
+START_LEVELS = [c.start_level for c in CARDS]
+
+# Towers scale with KING level, which is separate from card levels and starts
+# at 1. These are the level-1 values.                         CALIBRATE
 KING_HP_L1 = 2400
 PRINCESS_HP_L1 = 1400
 PRINCESS_DAMAGE_L1 = 50
@@ -102,36 +128,48 @@ PRINCESS_HIT_SPEED = 0.8
 PRINCESS_RANGE = 7.5
 
 
-def stat_at_level(base: float, level: int) -> int:
-    """HP or damage at a given card level. Level 1 is the base."""
-    if not 1 <= level <= MAX_LEVEL:
-        raise ValueError(f"level {level} outside 1..{MAX_LEVEL}")
-    return round(base * LEVEL_SCALE ** (level - 1))
+def scale(base: float, level: int, start_level: int) -> int:
+    """HP or damage at `level`, given a base measured at `start_level`."""
+    if not start_level <= level <= MAX_LEVEL:
+        raise ValueError(
+            f"level {level} outside {start_level}..{MAX_LEVEL} for this rarity")
+    return round(base * LEVEL_SCALE ** (level - start_level))
 
 
-def max_hp(card_id: int, level: int = START_LEVEL) -> int:
+def card_level_or_start(card_id: int, level: int = None) -> int:
+    """`None` means 'whatever a fresh account has', which is rarity-dependent."""
+    return BY_ID[card_id].start_level if level is None else level
+
+
+def max_hp(card_id: int, level: int = None) -> int:
     """Max HP of one unit of this card at this level. Perception multiplies
     the health-bar fraction by this to recover absolute HP, so getting the
     level right matters as much as getting the card right."""
-    return stat_at_level(BY_ID[card_id].hp, level)
+    c = BY_ID[card_id]
+    return scale(c.hp, card_level_or_start(card_id, level), c.start_level)
 
 
-def damage(card_id: int, level: int = START_LEVEL) -> int:
-    return stat_at_level(BY_ID[card_id].damage, level)
+def damage(card_id: int, level: int = None) -> int:
+    c = BY_ID[card_id]
+    return scale(c.damage, card_level_or_start(card_id, level), c.start_level)
 
 
-def tower_hp(king_level: int = START_LEVEL, king: bool = False) -> int:
-    return stat_at_level(KING_HP_L1 if king else PRINCESS_HP_L1, king_level)
+def tower_hp(king_level: int = 1, king: bool = False) -> int:
+    """Towers are their own scale: king level starts at 1 regardless."""
+    return scale(KING_HP_L1 if king else PRINCESS_HP_L1, king_level, 1)
 
 
 if __name__ == "__main__":
     print(f"{N_CARDS} cards; training-camp deck = {len(TRAINING_CAMP_DECK)} cards\n")
     print(f"{'':2s} {'name':16s} {'cost':4s} {'kind':9s} {'rarity':7s} "
-          f"{'lvl1 hp':>7s} {'lvl11':>6s}  arena")
+          f"{'start':>5s} {'base hp':>7s} {'@lvl11':>6s}  arena")
     for c in CARDS:
         print(f"{c.id:2d} {c.name:16s} {c.cost:<4d} {c.kind.value:9s} "
-              f"{c.rarity.value:7s} {c.hp:7d} {stat_at_level(c.hp, 11):6d}  "
-              f"{c.arena}  {'anti-air' if c.hits_air else ''}")
-    print(f"\nlevel scaling: lvl1 x1.00, lvl5 x{LEVEL_SCALE**4:.2f}, "
-          f"lvl11 x{LEVEL_SCALE**10:.2f}, lvl14 x{LEVEL_SCALE**13:.2f}")
+              f"{c.rarity.value:7s} {c.start_level:5d} {c.hp:7d} "
+              f"{max_hp(c.id, 11):6d}  {c.arena}  "
+              f"{'anti-air' if c.hits_air else ''}")
+    print("\nfresh account: commons at level 1, rares at level 3 -- equal "
+          "strength,\nso a level-3 Giant has exactly its base stats, not 1.33x them.")
+    print(f"levels to 11: common +10 steps x{LEVEL_SCALE**10:.2f}, "
+          f"rare +8 steps x{LEVEL_SCALE**8:.2f}")
     print(f"princess tower at king level 1: {tower_hp(1)} HP")

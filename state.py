@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from cards import (COSTS, IS_SPELL, MAX_LEVEL, N_CARDS, START_LEVEL,
+from cards import (BY_ID, COSTS, IS_SPELL, MAX_LEVEL, N_CARDS, START_LEVELS,
                    TRAINING_CAMP_DECK, max_hp)
 
 # ---------------------------------------------------------------- geometry
@@ -99,7 +99,7 @@ class Unit:
     x: float
     y: float
     hp_frac: float   # 0..1, read off the health bar by perception
-    level: int = START_LEVEL   # from the level badge next to the health bar
+    level: int = None  # from the level badge; None = this card's start level
 
     @property
     def hp(self) -> float:
@@ -142,8 +142,10 @@ class OpponentModel:
         if level is not None:
             self.levels[card_id] = level
 
-    def level_of(self, card_id: int, default: int = START_LEVEL) -> int:
-        return self.levels.get(card_id, default)
+    def level_of(self, card_id: int, default: int = None) -> int:
+        if card_id in self.levels:
+            return self.levels[card_id]
+        return BY_ID[card_id].start_level if default is None else default
 
     def predicted_next(self, k: int = 4) -> list:
         """The next k cards they will draw, if we know the full cycle."""
@@ -178,11 +180,12 @@ class State:
     own_towers: list = field(default_factory=lambda: [1.0, 1.0, 1.0])   # L, R, King
     enemy_towers: list = field(default_factory=lambda: [1.0, 1.0, 1.0])
     enemy: OpponentModel = field(default_factory=OpponentModel)
-    # Our card levels, indexed by card id. A fresh account is all level 1;
-    # this rises as the account upgrades, and the policy sees it, so a
-    # checkpoint stays valid as the cards level up.
-    own_levels: list = field(default_factory=lambda: [START_LEVEL] * N_CARDS)
-    king_level: int = START_LEVEL
+    # Our card levels, indexed by card id. A fresh account holds each card at
+    # its rarity's starting level -- commons 1, rares 3 -- not all at 1. This
+    # rises as the account upgrades, and the policy sees it, so a checkpoint
+    # stays valid as the cards level up.
+    own_levels: list = field(default_factory=lambda: list(START_LEVELS))
+    king_level: int = 1
 
     # ------------------------------------------------------------ encoding
 
@@ -228,13 +231,18 @@ class State:
         put("enemy_next", _multi_hot(self.enemy.predicted_next(4)))
         put("enemy_afford", _multi_hot(self.enemy.affordable()))
 
+        # Raw level numbers are not comparable across rarities (a rare starts
+        # at 3), so the network is fed UPGRADE STEPS above each card's own
+        # starting level. That is the quantity that actually means "stronger".
+        start = np.asarray(START_LEVELS, dtype=np.float32)
         ours = np.asarray(self.own_levels, dtype=np.float32)
         theirs = np.asarray([self.enemy.level_of(c, int(ours[c]))
                              for c in range(N_CARDS)], dtype=np.float32)
-        put("own_levels", ours / MAX_LEVEL)
-        put("enemy_levels", theirs / MAX_LEVEL)
+        span = MAX_LEVEL - start
+        put("own_levels", (ours - start) / span)
+        put("enemy_levels", (theirs - start) / span)
         # Centred at 0.5 so "even levels" is a neutral input rather than zero.
-        put("level_edge", 0.5 + (ours.mean() - theirs.mean()) / (2 * MAX_LEVEL))
+        put("level_edge", 0.5 + (ours - theirs).mean() / (2 * MAX_LEVEL))
         return sp, v
 
     @staticmethod
@@ -295,11 +303,15 @@ def _multi_hot(ids):
     return v
 
 
-def initial_state(deck=None, level: int = START_LEVEL) -> State:
-    """Default is a fresh account: the Training Camp 8, all at level 1."""
+def initial_state(deck=None, upgrades: int = 0, king_level: int = 1) -> State:
+    """Default is a fresh account: the Training Camp 8 at their starting
+    levels (commons 1, rares 3). `upgrades` adds n levels to every card, which
+    is the honest way to say "a slightly upgraded account" without pretending
+    a rare and a common sit at the same number."""
     deck = deck or list(TRAINING_CAMP_DECK)
+    levels = [min(MAX_LEVEL, s + upgrades) for s in START_LEVELS]
     return State(hand=deck[:4], next_card=deck[4],
-                 own_levels=[level] * N_CARDS, king_level=level)
+                 own_levels=levels, king_level=king_level)
 
 
 if __name__ == "__main__":
