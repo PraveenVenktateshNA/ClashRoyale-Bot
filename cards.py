@@ -95,7 +95,7 @@ CARDS = [
     Card(  7, "Minions",         3, Kind.TROOP,    Rarity.COMMON,  3,   90,  40,  True,  True, 1.2, 1.6, 1.0),
     # --- Arena 1, Goblin Stadium ------------------------------------------
     Card(  8, "Spear Goblins",   2, Kind.TROOP,    Rarity.COMMON,  3,   52,  24,  True, False, 1.2, 5.0, 1.3, 0.0, 1),
-    Card(  9, "Goblins",         2, Kind.TROOP,    Rarity.COMMON,  3,   79,  47, False, False, 1.2, 0.8, 1.1, 0.0, 1),
+    Card(  9, "Goblins",         2, Kind.TROOP,    Rarity.COMMON,  4,   79,  47, False, False, 1.2, 0.8, 1.1, 0.0, 1),
     Card( 10, "Goblin Hut",      5, Kind.BUILDING, Rarity.RARE,    1,  500,   0, False, False, 0.0, 0.0, 4.9, 40.0, 1),
     Card( 11, "Goblin Cage",     4, Kind.BUILDING, Rarity.RARE,    1,  560,   0, False, False, 0.0, 0.0, 0.0, 30.0, 1),
 ]

@@ -10,18 +10,19 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 |---|---|---|
 | Arena 1 card table (12 cards, level-aware) | `cards.py` | done, stats need calibration |
 | State / tensor / legality mask | `state.py` | done, 22 tests passing |
-| Device plumbing (adb taps) | `capture.py` | **next — blocked on an Android device** |
+| Headless simulator | `sim.py` | done, 25 tests passing, 1400x realtime |
+| Scripted bot | `scripted.py` | **next — plays inside the sim, no device needed** |
+| Device plumbing (adb taps) | `capture.py` | blocked on an Android device |
 | Perception (frame → State) | `perceive.py` | not started |
-| Scripted bot | `scripted.py` | not started |
-| Simulator | `sim.py` | not started |
 | Learning | — | not started, months away |
 
 ## Setup
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest -q      # 22 passed
+.venv/bin/python -m pytest -q      # 47 passed
 .venv/bin/python state.py          # prints tensor + action-space sizes
+.venv/bin/python sim.py            # plays 20 random-vs-random matches
 ```
 
 ## The state layer
@@ -77,7 +78,28 @@ otherwise a level-3 rare would read as an advantage over a level-1 common when
 in fact they are even. `initial_state(upgrades=n)` adds n levels to every
 card, which models an upgraded account honestly.
 
-## Your side: Phase 0 (do this next)
+## The simulator
+
+`sim.py` runs a match headlessly at **~1400x realtime** (~470 matches/min on
+one core), which is what makes RL arithmetically possible at all: 100k matches
+is about 3.5 hours, versus 208 days of real play.
+
+It models what decides Arena 1 matches — elixir, the 8-card cycle, the ~1s
+deploy delay, two-bridge lane pathing, target selection (air/ground, and
+Giant's buildings-only aggro), hit-speed combat, splash spells at reduced
+damage to towers, crowns, the clock. It does *not* model charge mechanics,
+death damage, spawner output, knockback or overtime.
+
+`sim.state_for(team)` returns the same `State` the perception layer will
+produce from a screenshot, so a policy cannot tell which one it is looking at.
+Both sides see themselves at the bottom, so the action space is identical for
+whoever is acting.
+
+**Fidelity is not assumed.** The constants come from `cards.py`, where they are
+marked CALIBRATE, and Phase 2.5 fits them against recorded matches. Until then
+this is a sparring partner for the scripted bot, not ground truth.
+
+## Your side: Phase 0 (when you can)
 
 Perception can't be written without frames, and frames need a device.
 
