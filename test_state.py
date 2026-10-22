@@ -6,11 +6,14 @@ downstream component is silently wrong, so they are worth having from day one.
 
 import numpy as np
 
-from cards import COSTS, N_CARDS, BY_NAME
+import pytest
+
+from cards import (BY_NAME, CARDS, COSTS, MAX_LEVEL, N_CARDS,
+                   TRAINING_CAMP_DECK, max_hp, stat_at_level, tower_hp)
 from state import (ARENA_H, ARENA_W, ELIXIR_MAX, NOOP, N_ACTIONS, N_VEC,
-                   OWN_HALF_MIN_Y, RIVER_ROWS, SPATIAL_SHAPE, OpponentModel,
-                   State, Unit, decode_action, encode_action, elixir_rate,
-                   initial_state)
+                   OWN_HALF_MIN_Y, RIVER_ROWS, SPATIAL_SHAPE, VEC,
+                   OpponentModel, State, Unit, decode_action, encode_action,
+                   elixir_rate, initial_state)
 
 
 def test_action_codec_roundtrips():
@@ -33,6 +36,63 @@ def test_units_sign_by_team():
     sp, _ = s.to_tensor()
     assert sp[knight, 20, 5] == 1.0
     assert sp[knight, 10, 5] == -0.25
+
+
+# ------------------------------------------------------------------ cards
+
+def test_card_roster_is_the_arena_1_twelve():
+    expected = {
+        # Training Camp
+        "Knight", "Archers", "Arrows", "Giant", "Musketeer", "Mini P.E.K.K.A",
+        "Fireball", "Minions",
+        # Goblin Stadium
+        "Spear Goblins", "Goblins", "Goblin Hut", "Goblin Cage",
+    }
+    assert {c.name for c in CARDS} == expected
+    assert N_CARDS == 12
+    assert len(TRAINING_CAMP_DECK) == 8, "training camp alone is a legal deck"
+    assert all(CARDS[c].arena == 0 for c in TRAINING_CAMP_DECK)
+
+
+def test_level_scaling_is_ten_percent_compounding():
+    assert stat_at_level(100, 1) == 100, "level 1 is the base"
+    assert stat_at_level(100, 2) == 110
+    assert stat_at_level(100, 11) == round(100 * 1.1 ** 10) == 259
+    with pytest.raises(ValueError):
+        stat_at_level(100, MAX_LEVEL + 1)
+    with pytest.raises(ValueError):
+        stat_at_level(100, 0)
+
+
+def test_fresh_account_defaults_to_level_1():
+    knight = BY_NAME["Knight"].id
+    assert max_hp(knight) == BY_NAME["Knight"].hp, "default level must be 1"
+    assert max_hp(knight, 11) > 2.5 * max_hp(knight, 1), "lvl 11 is 2.59x"
+    assert tower_hp(1) == 1400
+
+
+def test_unit_hp_uses_its_own_level():
+    knight = BY_NAME["Knight"].id
+    low = Unit(knight, +1, 5, 20, hp_frac=1.0, level=1)
+    high = Unit(knight, -1, 5, 10, hp_frac=1.0, level=3)
+    assert low.hp == max_hp(knight, 1)
+    assert high.hp == pytest.approx(max_hp(knight, 1) * 1.1 ** 2, rel=1e-3)
+    half = Unit(knight, +1, 5, 20, hp_frac=0.5, level=1)
+    assert half.hp == pytest.approx(low.hp / 2)
+
+
+def test_level_features_reach_the_vector():
+    s = initial_state(level=1)
+    lo, hi = VEC["level_edge"]
+    assert s.to_tensor()[1][lo:hi][0] == 0.5, "even levels is neutral"
+
+    s.enemy.levels = {c: 5 for c in range(N_CARDS)}   # they out-level us
+    edge = s.to_tensor()[1][lo:hi][0]
+    assert edge < 0.5, "being out-levelled must read as a disadvantage"
+
+    s2 = initial_state(level=9)
+    s2.enemy.levels = {c: 1 for c in range(N_CARDS)}
+    assert s2.to_tensor()[1][lo:hi][0] > 0.5
 
 
 def test_cannot_afford_is_masked_out():
@@ -97,6 +157,14 @@ def test_opponent_elixir_is_computed_not_guessed():
     assert o.cards_seen == [giant]
     o.tick(2.8, rate=1.0)
     assert abs(o.elixir - (10.0 - COSTS[giant] + 1.0)) < 1e-6
+
+
+def test_opponent_levels_are_observed_not_assumed():
+    o = OpponentModel(elixir=10.0)
+    giant = BY_NAME["Giant"].id
+    assert o.level_of(giant, default=3) == 3, "unseen -> fall back to default"
+    o.observe_play(t=1.0, card_id=giant, level=4)
+    assert o.level_of(giant) == 4
 
 
 def test_opponent_cycle_prediction_needs_full_deck():
