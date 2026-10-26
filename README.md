@@ -13,6 +13,7 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 | Headless simulator | `sim.py` | done, 25 tests passing, 1400x realtime |
 | Scripted bot | `scripted.py` | done, 100% vs random (200-0) |
 | Policy evaluation harness | `evaluate.py` | done, Wilson CIs |
+| Replay viewer | `replay.py` | done, local HTML, no server |
 | RL training | `train.py` | **next — PPO in-sim vs the scripted bot** |
 | Device plumbing (adb taps) | `capture.py` | blocked on an Android device |
 | Perception (frame → State) | `perceive.py` | not started |
@@ -26,6 +27,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python state.py          # prints tensor + action-space sizes
 .venv/bin/python sim.py            # plays 20 random-vs-random matches
 .venv/bin/python evaluate.py       # win rates with confidence intervals
+.venv/bin/python replay.py         # writes replay.html, then: open replay.html
 ```
 
 ## The state layer
@@ -128,6 +130,33 @@ tower**, so mirrors end 0–0 on the HP tiebreak. Defence dominates offence in
 the current sim. That is a fidelity question as much as a bot question, and
 the sim constants are still uncalibrated, so it is not worth tuning against
 yet — it gets revisited after Phase 2.5.
+
+## Watching a match
+
+Win rates say *that* a policy works; a replay says *what it is doing*, which
+is how you catch a bot that wins by accident or a unit walking through a wall.
+
+```sh
+.venv/bin/python replay.py                          # scripted vs scripted
+.venv/bin/python replay.py --p1 scripted --p2 random --seed 7
+.venv/bin/python replay.py --ascii                  # in the terminal instead
+open replay.html
+```
+
+It writes a single self-contained HTML file — the match data is embedded, so
+it opens straight off disk with no server and nothing uploaded. Play/pause,
+scrub, 1-8x speed. Allies blue at the bottom, enemies red at the top, dashed
+ring = air unit, square = building, HP bars above everything, live elixir and
+hand for both sides.
+
+The useful part is the **decision log**: every play the scripted bot makes is
+recorded with its own reasoning string, so you can read why it did something:
+
+```
+ 47.3s  Mini P.E.K.K.A  @3,21 - counter Giant (q=0.94, urg=0.41)
+ 52.1s  Arrows          @9,20 - spell value 2.3
+ 61.0s  Giant           @14,17 - push
+```
 
 ## Your side: Phase 0 (when you can)
 

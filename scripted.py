@@ -208,10 +208,19 @@ def candidates(st: State):
     return [c for c in out if mask[c.action]]
 
 
-def act(st: State, explain: bool = False):
-    """-> action index. The scripted policy's whole decision."""
+def decide(st: State):
+    """-> the chosen Candidate, or None to hold. Split out from `act` so the
+    replay viewer can show *why* the bot did something, not just what."""
     best = max(candidates(st), key=lambda c: c.score, default=None)
     if best is None or best.score < PLAY_THRESHOLD:
+        return None
+    return best
+
+
+def act(st: State, explain: bool = False):
+    """-> action index. The scripted policy's whole decision."""
+    best = decide(st)
+    if best is None:
         if explain:
             print(f"t={st.t:5.1f} hold ({st.own_elixir:.1f} elixir)")
         return NOOP
