@@ -12,9 +12,10 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 | State / tensor / legality mask | `state.py` | done, 22 tests passing |
 | Headless simulator | `sim.py` | done, 25 tests passing, 1400x realtime |
 | Scripted bot | `scripted.py` | done, 100% vs random (200-0) |
+| Rollout planner | `plan.py` | done, 100% vs scripted (30-0), 88ms/decision |
 | Policy evaluation harness | `evaluate.py` | done, Wilson CIs |
 | Replay viewer | `replay.py` | done, local HTML, no server |
-| RL training | `train.py` | **next — PPO in-sim vs the scripted bot** |
+| RL training | `train.py` | **next — PPO in-sim vs the planner** |
 | Device plumbing (adb taps) | `capture.py` | blocked on an Android device |
 | Perception (frame → State) | `perceive.py` | not started |
 | Learning | — | not started, months away |
@@ -23,10 +24,11 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest -q      # 47 passed
+.venv/bin/python -m pytest -q      # 81 passed
 .venv/bin/python state.py          # prints tensor + action-space sizes
 .venv/bin/python sim.py            # plays 20 random-vs-random matches
 .venv/bin/python evaluate.py       # win rates with confidence intervals
+.venv/bin/python plan.py           # one planned decision, candidate by candidate
 .venv/bin/python replay.py         # writes replay.html, then: open replay.html
 ```
 
@@ -129,7 +131,55 @@ The mirror match is the interesting row: **two scripted bots never destroy a
 tower**, so mirrors end 0–0 on the HP tiebreak. Defence dominates offence in
 the current sim. That is a fidelity question as much as a bot question, and
 the sim constants are still uncalibrated, so it is not worth tuning against
-yet — it gets revisited after Phase 2.5.
+yet — it gets revisited after Phase 2.5. The planner below breaks it.
+
+## The rollout planner
+
+`plan.py` keeps the scripted bot's rules but throws away its *scores*. A rule
+score is a guess I wrote; a rollout is a measurement. For each placement the
+rules propose, copy the simulator, play that card, let both sides play on for
+8 seconds, and compare the board to what holding would have given.
+
+```
+now --+-- Giant @3,17          --> [both sides play on 8s] --> +0.006
+      +-- Musketeer @3,17      --> [both sides play on 8s] --> +0.119
+      +-- Mini P.E.K.K.A @3,17 --> [both sides play on 8s] --> +0.169  <-- picks
+      +-- hold                 --> [both sides play on 8s] --> +0.006
+```
+
+This is tree search with the depth dial at **1**: it branches once at the
+root, then each line is a single thread played out by `scripted` rather than
+searched. A full tree branches again at every level, which is where the
+6913-action explosion and the bandit machinery (Thompson sampling and friends)
+come from. We dodge all of it because the rules propose only **3–8**
+placements — three orders of magnitude of pruning, from code we already had.
+
+| | full tree | `plan.py` |
+|---|---|---|
+| branches at the root | 6913 | 3–8 |
+| branches below it | 6913 per level | 1 (scripted plays it out) |
+| lines evaluated | millions | 3–8 |
+| needs Thompson sampling | yes | no, plain averaging |
+
+Measured, same harness: **100% vs the scripted bot [88.6, 100], 30–0, crowns
+30–0**. That crown column is the result. Two scripted bots never destroy a
+tower; the planner destroys one per match, and it was never told how — it
+found that pushes work by simulating them. The defence-dominant equilibrium
+was a scoring artefact, not a sim artefact.
+
+Cost: **~25 ms per rollout, ~88 ms per decision** (3 candidates + the hold
+baseline), inside Clash Royale's own ~1000 ms deploy delay. `budget_ms`
+caps it: candidates are tried in the rules' own preference order and the clock
+is checked between them, so a tight budget degrades to "the scripted bot's
+choice, verified" instead of to a timeout. Holding is evaluated first and
+never skipped — a placement has to beat doing nothing, not just beat its
+rivals.
+
+What it cannot see: **their best reply** (only the reply `scripted` would
+make) and **our own follow-up** ("Giant now, Musketeer behind it in 3 s").
+Depth is a dial, not a fork — depth 2 is the same code with 8× the rollouts,
+~770 ms, still inside the deploy delay. No training, no GPU, no data: this
+runs today, while perception is still blocked on a phone.
 
 ## Watching a match
 
@@ -138,6 +188,7 @@ is how you catch a bot that wins by accident or a unit walking through a wall.
 
 ```sh
 .venv/bin/python replay.py                          # scripted vs scripted
+.venv/bin/python replay.py --p1 planner --p2 scripted   # watch the planner win
 .venv/bin/python replay.py --p1 scripted --p2 random --seed 7
 .venv/bin/python replay.py --ascii                  # in the terminal instead
 open replay.html
@@ -156,6 +207,12 @@ recorded with its own reasoning string, so you can read why it did something:
  47.3s  Mini P.E.K.K.A  @3,21 - counter Giant (q=0.94, urg=0.41)
  52.1s  Arrows          @9,20 - spell value 2.3
  61.0s  Giant           @14,17 - push
+```
+
+The planner logs its own reasoning the same way, in rollout terms:
+
+```
+ 58.8s  Mini P.E.K.K.A  @3,21 - gain +0.16 over holding, beat 2 rivals in 88ms
 ```
 
 ## Your side: Phase 0 (when you can)
