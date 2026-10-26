@@ -31,18 +31,25 @@ def _card_meta():
 
 def record(policy1, policy2, seed=0, name1="P1", name2="P2"):
     """Play one match, capturing a frame every SAMPLE_EVERY ticks."""
+    import plan
     import scripted
     sim = Sim(seed=seed)
     frames, events = [], []
 
     def decision(team):
         """Ask the policy for an action, and its reason if it has one."""
-        st = sim.state_for(team)
         pol = policy1 if team == +1 else policy2
         if pol is scripted.policy:
-            cand = scripted.decide(st)
+            cand = scripted.decide(sim.state_for(team))
             return (NOOP if cand is None else cand.action,
                     None if cand is None else cand.why)
+        if pol is plan.policy:
+            p = plan.plan(sim, team)
+            if p is None or p.action == NOOP:
+                return NOOP, None
+            return p.action, (f"gain {p.gain:+.2f} over holding, beat "
+                              f"{p.considered - 1} rivals in {p.ms:.0f}ms "
+                              f"[rule: {p.why}]")
         return pol(sim, team), None
 
     while not sim.over:
@@ -326,11 +333,13 @@ def write_html(data, path: pathlib.Path, title: str):
 
 def main():
     import numpy as np
+    import plan
     import scripted
 
+    KINDS = ["scripted", "planner", "random", "none"]
     ap = argparse.ArgumentParser()
-    ap.add_argument("--p1", default="scripted", choices=["scripted", "random", "none"])
-    ap.add_argument("--p2", default="scripted", choices=["scripted", "random", "none"])
+    ap.add_argument("--p1", default="scripted", choices=KINDS)
+    ap.add_argument("--p2", default="scripted", choices=KINDS)
     ap.add_argument("--seed", type=int, default=3)
     ap.add_argument("--ascii", action="store_true")
     ap.add_argument("--out", default="replay.html")
@@ -340,6 +349,8 @@ def main():
     def make(kind):
         if kind == "scripted":
             return scripted.policy
+        if kind == "planner":
+            return plan.policy
         if kind == "random":
             return lambda s, t: random_policy(s, t, rng, p_play=0.05)
         return lambda s, t: NOOP
