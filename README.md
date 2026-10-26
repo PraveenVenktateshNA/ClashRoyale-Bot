@@ -11,7 +11,9 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 | Arena 1 card table (12 cards, level-aware) | `cards.py` | done, stats need calibration |
 | State / tensor / legality mask | `state.py` | done, 22 tests passing |
 | Headless simulator | `sim.py` | done, 25 tests passing, 1400x realtime |
-| Scripted bot | `scripted.py` | **next — plays inside the sim, no device needed** |
+| Scripted bot | `scripted.py` | done, 100% vs random (200-0) |
+| Policy evaluation harness | `evaluate.py` | done, Wilson CIs |
+| RL training | `train.py` | **next — PPO in-sim vs the scripted bot** |
 | Device plumbing (adb taps) | `capture.py` | blocked on an Android device |
 | Perception (frame → State) | `perceive.py` | not started |
 | Learning | — | not started, months away |
@@ -23,6 +25,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pytest -q      # 47 passed
 .venv/bin/python state.py          # prints tensor + action-space sizes
 .venv/bin/python sim.py            # plays 20 random-vs-random matches
+.venv/bin/python evaluate.py       # win rates with confidence intervals
 ```
 
 ## The state layer
@@ -98,6 +101,33 @@ whoever is acting.
 **Fidelity is not assumed.** The constants come from `cards.py`, where they are
 marked CALIBRATE, and Phase 2.5 fits them against recorded matches. Until then
 this is a sparring partner for the scripted bot, not ground truth.
+
+## The scripted bot
+
+`scripted.py` is Track A: no learning. Every affordable card proposes a few
+candidate placements, each is scored, and the best is played if it clears a
+threshold — so the bot can explain itself (`act(st, explain=True)` prints its
+reasoning) and adding a rule is a local change rather than another branch in
+an if/else chain.
+
+What it knows: biggest-threat selection, counter quality (anti-air matching,
+high-DPS answers to tanks, buildings to distract a Giant, splash against
+swarms), placement depth by range, elixir reserve, spell value thresholds,
+and pushing the already-damaged lane.
+
+Measured (`evaluate.py`, 95% Wilson intervals, sides swapped every match):
+
+| matchup | win rate | crowns |
+|---|---|---|
+| scripted vs do-nothing | 100% [96.3, 100] | 300–0 |
+| scripted vs random | 100% [98.1, 100] | 262–0 |
+| scripted vs scripted | 50% [40.4, 59.6] | 0–0 |
+
+The mirror match is the interesting row: **two scripted bots never destroy a
+tower**, so mirrors end 0–0 on the HP tiebreak. Defence dominates offence in
+the current sim. That is a fidelity question as much as a bot question, and
+the sim constants are still uncalibrated, so it is not worth tuning against
+yet — it gets revisited after Phase 2.5.
 
 ## Your side: Phase 0 (when you can)
 
