@@ -182,7 +182,25 @@ def act(action: int, hand, shape, layout: Layout = LAYOUT):
 def benchmark(n: int = 10):
     """Capture latency is the project's real-time budget. CR's own deploy
     delay is ~1000ms and the planner needs ~90ms, so this number decides how
-    much room is left."""
+    much room is left.
+
+    MEASURED on a OnePlus 11 (1080x2412), 2026-11-03:
+
+        raw  1021ms mean  [922, 1102]
+        png  1699ms mean  [1629, 1777]
+
+    Broken down: ~190ms is screencap on the phone, ~900ms is shipping a
+    10.4MB raw RGBA frame over a USB 2.0 port at ~11MB/s. A better cable
+    cannot help -- the OnePlus 11's port is USB 2.0. Compressing on device
+    does not help either: `screencap | gzip -1` reaches 4.5MB but costs the
+    saved transfer time back in CPU (~1.0s total, measured).
+
+    This is fine for calibration and for recording training data, which need
+    single frames. It is NOT fine for live play, which needs the whole
+    see-think-tap loop inside ~1000ms. The fix for that is to stop shipping
+    raw frames: `screenrecord --output-format=h264 --size WxH -` emits a
+    hardware-encoded stream, turning a frame into tens of KB. Deferred until
+    live play is actually the thing being built.
     out = {}
     for name, kw in (("raw", {"raw": True}), ("png", {"raw": False})):
         try:
