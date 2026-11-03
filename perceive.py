@@ -247,6 +247,9 @@ if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--frame", help="a .npy frame to read instead of the phone")
+    ap.add_argument("--slots", help="write the 4 hand-card crops to this PNG")
+    ap.add_argument("--learn", help="4 comma-separated card names for the "
+                                    "current hand, saved as templates")
     a = ap.parse_args()
 
     if a.frame:
@@ -268,3 +271,24 @@ if __name__ == "__main__":
     ids, scores = read_hand(img)
     print(f"hand   {ids}  confidence {[round(s,2) for s in scores]}"
           + ("   (no templates saved yet)" if not load_templates() else ""))
+
+    if a.slots:
+        from PIL import Image
+        crops = [_slot_crop(img, s) for s in range(4)]
+        hgt = max(c.shape[0] for c in crops)
+        wid = sum(c.shape[1] for c in crops) + 30
+        sheet = np.zeros((hgt, wid, 3), np.uint8)
+        x = 0
+        for c in crops:
+            sheet[:c.shape[0], x:x+c.shape[1]] = c
+            x += c.shape[1] + 10
+        Image.fromarray(sheet).save(a.slots)
+        print(f"\nwrote {a.slots}: the four hand slots, left to right. "
+              f"Name them to save templates.")
+
+    if a.learn:
+        names = [n.strip() or None for n in a.learn.split(",")]
+        if len(names) != 4:
+            raise SystemExit("--learn needs 4 comma-separated names "
+                             "(use an empty slot to skip one)")
+        print(f"saved templates: {save_templates(img, names)}")
