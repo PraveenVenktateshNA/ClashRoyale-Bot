@@ -53,14 +53,38 @@ class DeviceError(RuntimeError):
 @dataclass
 class Layout:
     """Where things are on screen, as fractions of the frame. The arena box is
-    the *playable* rectangle: the top edge is just under the enemy king tower's
-    base, the bottom edge just above our hand.            all CALIBRATE"""
-    arena_left: float = 0.055
-    arena_right: float = 0.945
-    arena_top: float = 0.145
-    arena_bottom: float = 0.760
-    hand_y: float = 0.885           # vertical centre of the card tray
-    hand_x: tuple = (0.345, 0.515, 0.685, 0.855)   # 4 slot centres
+    the full 18x32 playable rectangle.
+
+    MEASURED from a real frame, OnePlus 11 1080x2412, 2026-11-03, by finding
+    landmarks in pixels rather than by eye:
+
+      * the playable floor (a bright yellow-green check, measured in lanes
+        clear of every tower) runs y 311..1763 with a gap at 1014..1106 where
+        the river crosses -- so row 0 starts at 311, rows 15/17 bracket the
+        river, and row 32 ends at 1763;
+      * the two bridges centre on x 223.5 and 852.5 and sit on tiles 3 and 14,
+        11 tiles apart; the floor runs x 19..1057. Both agree on ~57.5px.
+
+    The grid is a LEAST-SQUARES fit through those four landmarks per axis,
+    not a fit through any two, because the arena is not a perfect linear grid
+    on screen: the far half measures 46.8px per row and the near half 43.7px,
+    a ~7% perspective gradient from Clash Royale's tilted camera. No linear
+    map removes that; the fit spreads it to a worst case of 12px, under a
+    third of a tile. Residuals: row 0 +11.5, row 15 -10.9, row 17 -12.1,
+    row 32 +11.5.
+
+    Tiles are NOT square on screen: 57.5px wide against 45.4px tall. Assuming
+    square tiles puts every placement in the wrong row.
+
+    Stored as fractions so the numbers survive a change of resolution, but
+    they were measured on one device and one aspect ratio. A phone with a
+    different aspect ratio needs them re-measured, not rescaled."""
+    arena_left: float = 0.0187
+    arena_right: float = 0.9776
+    arena_top: float = 0.1337
+    arena_bottom: float = 0.7357
+    hand_y: float = 0.918           # vertical centre of the card tray
+    hand_x: tuple = (0.314, 0.507, 0.697, 0.887)   # 4 slot centres
 
     def tile_px(self, x: int, y: int, w: int, h: int):
         """Arena tile (own frame: y=0 is the enemy end) -> pixel centre.
