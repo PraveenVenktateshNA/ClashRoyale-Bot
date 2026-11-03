@@ -193,11 +193,20 @@ placements — three orders of magnitude of pruning, from code we already had.
 | lines evaluated | millions | 3–8 |
 | needs Thompson sampling | yes | no, plain averaging |
 
-Measured, same harness: **100% vs the scripted bot [88.6, 100], 30–0, crowns
-30–0**. That crown column is the result. Two scripted bots never destroy a
-tower; the planner destroys one per match, and it was never told how — it
-found that pushes work by simulating them. The defence-dominant equilibrium
-was a scoring artefact, not a sim artefact.
+Measured over 100 shuffled matches, sides swapped:
+
+| matchup | win rate | crowns |
+|---|---|---|
+| planner vs scripted, equal levels | 98.5% [93.8, 99.7] | 66–2 |
+| planner (our levels) vs scripted (fresh) | 100% [96.3, 100] | 117–0 |
+
+The crown column is the result. Two scripted bots take 0.03 crowns a match
+between them; the planner takes **0.66**, and it was never told how — it found
+that pushes work by simulating them. The defence-dominant equilibrium was a
+scoring artefact in my hand-written numbers, not a property of the simulator.
+
+It also loses one match in a hundred, which is healthier than a perfect
+record: it means the harness is now measuring something with variance in it.
 
 Cost: **~25 ms per rollout, ~88 ms per decision** (3 candidates + the hold
 baseline), inside Clash Royale's own ~1000 ms deploy delay. `budget_ms`

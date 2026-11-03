@@ -32,7 +32,9 @@ MY_LEVELS = {
 }
 
 # King Tower level, which scales all three towers and is separate from card
-# levels. Read it off the king tower in-game.                      UNCONFIRMED
+# levels. The two Princess ("Archer") towers share the King's level rather
+# than having their own, which is why one number covers all three.
+# Confirmed in-game 2026-11-03: King 1, Princess towers 1.
 KING_LEVEL = 1
 
 # The deck in play. These eight are the Training Camp cards, which are a legal
@@ -69,7 +71,10 @@ def total_steps() -> int:
 
 
 if __name__ == "__main__":
+    from cards import tower_hp
     lv = levels()
+    print(f"King Tower level {KING_LEVEL}: king {tower_hp(KING_LEVEL, king=True)} HP, "
+          f"each princess tower {tower_hp(KING_LEVEL)} HP\n")
     print(f"Goblin Stadium, 0 trophies.  {total_steps()} upgrades above a "
           f"fresh account, across {len(MY_LEVELS)} cards.\n")
     print(f"{'card':16s} {'rarity':7s} {'lvl':>3s} {'starts':>6s} "
