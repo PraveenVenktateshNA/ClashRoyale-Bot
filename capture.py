@@ -200,7 +200,7 @@ def benchmark(n: int = 10):
     see-think-tap loop inside ~1000ms. The fix for that is to stop shipping
     raw frames: `screenrecord --output-format=h264 --size WxH -` emits a
     hardware-encoded stream, turning a frame into tens of KB. Deferred until
-    live play is actually the thing being built.
+    live play is actually the thing being built."""
     out = {}
     for name, kw in (("raw", {"raw": True}), ("png", {"raw": False})):
         try:
