@@ -25,9 +25,14 @@ def wilson(wins: float, n: int, z: float = 1.96):
     return p, max(0.0, centre - half), min(1.0, centre + half)
 
 
-def duel(p1, p2, n: int = 200, seed0: int = 0, swap: bool = True):
+def duel(p1, p2, n: int = 200, seed0: int = 0, swap: bool = True,
+         levels1=None, levels2=None, deck1=None, deck2=None):
     """Play n matches, half with sides swapped so a side bias cannot be
-    mistaken for skill."""
+    mistaken for skill.
+
+    `levels1`/`levels2` and `deck1`/`deck2` belong to the POLICIES, not to the
+    arena ends: they swap along with the sides, so a level advantage follows
+    the policy it belongs to instead of leaking into the side-bias control."""
     score = 0.0
     tally = {"win": 0, "loss": 0, "draw": 0}
     crowns_for = crowns_against = 0
@@ -35,7 +40,9 @@ def duel(p1, p2, n: int = 200, seed0: int = 0, swap: bool = True):
     for i in range(n):
         flip = swap and i % 2 == 1
         a, b = (p2, p1) if flip else (p1, p2)
-        sim = Sim(seed=seed0 + i)
+        la, lb = (levels2, levels1) if flip else (levels1, levels2)
+        da, db = (deck2, deck1) if flip else (deck1, deck2)
+        sim = Sim(seed=seed0 + i, levels1=la, levels2=lb, deck1=da, deck2=db)
         while not sim.over:
             sim.step(a(sim, +1), b(sim, -1))
         res, c1, c2 = sim.result()[:3]

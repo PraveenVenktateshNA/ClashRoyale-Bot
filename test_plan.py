@@ -66,7 +66,7 @@ def test_destroying_a_tower_beats_leaving_it_at_one_percent():
 
 
 def test_material_credits_units_that_have_advanced():
-    sim = Sim(seed=0)
+    sim = Sim(seed=0, shuffle=False)     # pin the hand; this is not a deck test
     knight = BY_NAME["Knight"].id
     sim.sides[+1].elixir = 10.0
     assert sim.apply(+1, encode_action(knight, 9, 20))

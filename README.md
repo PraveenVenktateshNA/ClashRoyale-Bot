@@ -9,6 +9,7 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 | Piece | File | State |
 |---|---|---|
 | Arena 1 card table (12 cards, level-aware) | `cards.py` | done, stats need calibration |
+| Our real deck and card levels | `account.py` | done, king level unconfirmed |
 | State / tensor / legality mask | `state.py` | done, 22 tests passing |
 | Headless simulator | `sim.py` | done, 25 tests passing, 1400x realtime |
 | Scripted bot | `scripted.py` | done, 100% vs random (200-0) |
@@ -24,7 +25,7 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest -q      # 104 passed
+.venv/bin/python -m pytest -q      # 110 passed
 .venv/bin/python state.py          # prints tensor + action-space sizes
 .venv/bin/python sim.py            # plays 20 random-vs-random matches
 .venv/bin/python evaluate.py       # win rates with confidence intervals
@@ -123,15 +124,46 @@ Measured (`evaluate.py`, 95% Wilson intervals, sides swapped every match):
 
 | matchup | win rate | crowns |
 |---|---|---|
-| scripted vs do-nothing | 100% [96.3, 100] | 300–0 |
-| scripted vs random | 100% [98.1, 100] | 262–0 |
-| scripted vs scripted | 50% [40.4, 59.6] | 0–0 |
+| scripted vs random | 100% [98.1, 100] | 600–0 |
+| scripted vs scripted | 49.8% [42.9, 56.6] | 6–9 |
 
-The mirror match is the interesting row: **two scripted bots never destroy a
-tower**, so mirrors end 0–0 on the HP tiebreak. Defence dominates offence in
-the current sim. That is a fidelity question as much as a bot question, and
-the sim constants are still uncalibrated, so it is not worth tuning against
-yet — it gets revisited after Phase 2.5. The planner below breaks it.
+The mirror is near-dead-even with 47 draws in 200, which is what a mirror
+should look like.
+
+## One seed, one match
+
+These numbers are the *second* set. The first set was wrong, and the way it
+was wrong is worth keeping written down.
+
+`Sim(seed=...)` seeded `self.rng`, and `self.rng` was used by nothing except
+`random_policy`. The deck was never shuffled. So two **deterministic**
+policies replayed the identical 180 seconds for every seed, and 200 "matches"
+were one match reported 200 times:
+
+```
+seed 0: result (1, 0, 0)  margin +0.220714
+seed 1: result (1, 0, 0)  margin +0.220714      <- every seed, forever
+```
+
+The win rates were directionally right but the confidence intervals were
+fiction — `n` was effectively 1. It showed up as an absurdity: upgrading one
+card to level 2 gave a **0%** win rate [0.0, 6.0], because one arbitrary
+reshuffle of the bot's candidate ordering was being replayed 60 times rather
+than averaged over 60 matches. Only the `vs random` rows were ever valid,
+because `random_policy` consumes the rng and so those matches genuinely
+differed.
+
+The fix is the thing real Clash Royale does and we did not: **shuffle the
+8-card cycle at match start**. One line, and now a seed buys a match.
+`Sim(shuffle=False)` pins the order back for tests that need a known hand.
+`test_seeds_produce_different_matches` is the regression test that would have
+caught it on day one.
+
+The lesson is not about shuffling. It is that **an evaluation harness can
+report a tight confidence interval over a sample size of one**, and nothing
+in the output looks wrong. Draws and crown totals were the tell: exactly
+0–0 crowns and exactly 50.0% should have been read as suspicious long before
+they were.
 
 ## The rollout planner
 
@@ -180,6 +212,40 @@ make) and **our own follow-up** ("Giant now, Musketeer behind it in 3 s").
 Depth is a dial, not a fork — depth 2 is the same code with 8× the rollouts,
 ~770 ms, still inside the deploy delay. No training, no GPU, no data: this
 runs today, while perception is still blocked on a phone.
+
+## Our account
+
+`account.py` records what this account actually holds, because
+**levels are not comparable across rarities** — a level-3 common has had two
+upgrades, a level-3 rare has had none. What matters is upgrade steps above
+each card's own starting level.
+
+Goblin Stadium (Arena 1), 0 trophies, recorded 2026-11-03:
+
+| card | rarity | level | starts at | steps | HP vs fresh |
+|---|---|---|---|---|---|
+| Knight | common | 2 | 1 | +1 | +10% |
+| Archers | common | 3 | 1 | +2 | +21% |
+| Mini P.E.K.K.A | rare | 4 | 3 | +1 | +10% |
+| Minions, Arrows | common | 1 | 1 | — | base |
+| Fireball, Giant, Musketeer | rare | 3 | 3 | — | base |
+
+Four upgrade steps across eight cards. Measured against a fresh opponent,
+same bot both sides:
+
+| level edge | win rate | crowns |
+|---|---|---|
+| Archers +1 only | 61.8% [54.9, 68.2] | 8–3 |
+| every card +1 | 86.0% [80.5, 90.1] | 45–1 |
+| **our account** | **88.2% [83.1, 92.0]** | **67–0** |
+
+Those four steps are worth roughly as much as a uniform +1 across all eight,
+because they are concentrated in Archers — the card the bot defends with most.
+Treat the magnitude as provisional: it is measured in a simulator whose
+constants are still `CALIBRATE`.
+
+King Tower level is still **unconfirmed** in `account.py` and scales all three
+towers, so it is worth reading off the game.
 
 ## Watching a match
 
