@@ -6,55 +6,63 @@ calibration and fine for grabbing a frame to label, but it is fatal for live
 play: Clash Royale's deploy delay is ~1000ms and capture alone would eat it.
 
 The fix is to stop shipping raw pixels. The phone has a hardware H.264
-encoder -- it uses it for every screen recording -- so we ask for a video
-stream instead and a frame becomes tens of KB rather than ten megabytes:
+encoder, so we ask for a video stream instead and a frame becomes tens of KB
+rather than ten megabytes -- roughly 200x less data over the exact link that
+was the bottleneck.
 
-    adb exec-out screenrecord --output-format=h264 --size WxH -
-        | ffmpeg -i pipe:0 -f rawvideo -pix_fmt rgb24 pipe:1
+WHY SCRCPY AND NOT `adb screenrecord`. The obvious route is
 
-Roughly 200x less data over the exact link that was the bottleneck. The cost
-moves to decoding on this end, which is cheap and hardware-accelerated, and
-cheaper still because we downscale on the phone. We lose nothing by doing so:
-a detector resizes to ~640px input anyway.
+    adb exec-out screenrecord --output-format=h264 -
 
-scrcpy is NOT used here. It is a viewer -- it would decode frames and draw
-them in a window we do not want. This is the same mechanism without the
-window or the extra process.
+and on this device it does not work at all. On a OnePlus 11 running
+Android 16, screenrecord never emits a byte and then cannot be killed: the
+process sits in an uninterruptible kernel call and survives SIGKILL, a
+device-side `timeout`, and its own --time-limit. Only a reboot clears it.
+That happened with a deliberately bad size (540x1206, height not a multiple
+of 16), and again at the phone's native size, with the screen awake,
+unlocked and Clash Royale in the foreground -- so it is the binary, not our
+arguments. OxygenOS ships its own com.oplus.screenrecorder and the AOSP
+binary appears to be broken or neutered on this build.
+
+scrcpy does not use that binary. Its server captures through SurfaceControl
+and MediaCodec directly, and it works here: 4 seconds recorded cleanly at
+60fps H.264 on the first try. We run it with --no-window so there is no
+viewer, and point its recording at a named pipe that ffmpeg decodes:
+
+    scrcpy --no-window --no-audio --record=FIFO --record-format=mkv
+        | (fifo) | ffmpeg -i FIFO -f rawvideo -pix_fmt rgb24 pipe:1
+
+Matroska is designed to be streamable, so it survives being written to a
+pipe where mp4 would not.
 
 TWO THINGS TO WATCH, both measured by `python stream.py --bench`:
 
-  * screenrecord BUFFERS. Bandwidth says a frame is cheap; that does not mean
-    it arrives promptly. Throughput and latency are different numbers and the
-    second one is the one that matters for live play.
-  * screenrecord stops after 3 minutes. That is one Clash Royale match, which
-    is convenient, but a long session has to restart it -- `restart=True`
-    does that automatically.
+  * ENCODING AND MUXING BUFFER. Bandwidth says a frame is cheap; that does
+    not mean it arrives promptly. Throughput and latency are different
+    numbers and the second one is what matters for live play.
+  * The stream can drop out -- the phone sleeping, the cable moving. With
+    `restart=True` the reader respawns the pipeline rather than going quiet.
 
 A reader thread keeps only the NEWEST frame. Draining matters: if we read the
 pipe at our own pace instead, we fall steadily further behind and act on a
 board that is seconds out of date.
 """
 
+import os
 import re
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 
 import numpy as np
 
-# Capture at the phone's NATIVE size and let ffmpeg scale afterwards.
-#
-# Do not pass a custom --size to screenrecord unless it is a size the AVC
-# encoder actually supports. Asking for 540x1206 -- height not a multiple of
-# 16 -- wedged the encoder on a OnePlus 11: the screenrecord processes became
-# unkillable (stuck in an uninterruptible kernel call, surviving SIGKILL) and
-# only a reboot cleared them. screenrecord's own --help warns to "use a size
-# supported by the AVC encoder". Native is always supported, costs nothing
-# extra over H.264, and software scaling on this end is free.
-DEFAULT_CAPTURE_SIZE = None     # None = the phone's native resolution
-DEFAULT_OUT_SIZE = (540, 1206)  # what WE decode to; ffmpeg scales, so any size
-DEFAULT_BITRATE = "4M"
-SEGMENT_SECS = 175              # under screenrecord's 180s ceiling
+# scrcpy scales on the device; this is the long edge it is asked for. 720 was
+# too small to see units by (322x720), so the arena was ~17px per tile.
+DEFAULT_MAX_SIZE = 1280
+DEFAULT_OUT_SIZE = (540, 1206)   # what WE decode to; ffmpeg scales to it
+DEFAULT_BITRATE = "8M"
 
 
 class StreamError(RuntimeError):
@@ -65,24 +73,18 @@ class Stream:
     """A live frame source. Use as a context manager:
 
         with Stream() as s:
-            img = s.latest()        # newest decoded frame, or None
+            s.wait_first()
+            img = s.latest()        # newest decoded frame
     """
 
-    def __init__(self, size=DEFAULT_OUT_SIZE, capture_size=DEFAULT_CAPTURE_SIZE,
-                 bitrate=DEFAULT_BITRATE, restart=True, adb="adb",
-                 ffmpeg="ffmpeg"):
-        self.w, self.h = size                 # decoded frame size (ours)
-        if capture_size is not None:
-            cw, ch = capture_size
-            if cw % 16 or ch % 16:
-                raise ValueError(
-                    f"capture size {cw}x{ch} is not a multiple of 16. The AVC "
-                    f"encoder can wedge on sizes it does not support, and the "
-                    f"stuck screenrecord survives SIGKILL. Use None (native).")
-        self.capture_size = capture_size
+    def __init__(self, size=DEFAULT_OUT_SIZE, max_size=DEFAULT_MAX_SIZE,
+                 bitrate=DEFAULT_BITRATE, restart=True,
+                 scrcpy="scrcpy", ffmpeg="ffmpeg"):
+        self.w, self.h = size
+        self.max_size = max_size
         self.bitrate = bitrate
         self.restart = restart
-        self.adb, self.ffmpeg = adb, ffmpeg
+        self.scrcpy, self.ffmpeg = scrcpy, ffmpeg
         self._frame = None
         self._stamp = 0.0
         self._count = 0
@@ -90,35 +92,65 @@ class Stream:
         self._stop = threading.Event()
         self._thread = None
         self._procs = []
+        self._fifo_dir = None
 
     # ------------------------------------------------------------ plumbing
 
+    @staticmethod
+    def devices():
+        try:
+            out = subprocess.run(["adb", "devices"], capture_output=True,
+                                 timeout=10).stdout.decode()
+        except Exception:
+            return []
+        return [l.split()[0] for l in out.splitlines()[1:]
+                if l.strip() and l.split()[-1] == "device"]
+
     def _spawn(self):
-        args = [self.adb, "exec-out", "screenrecord", "--output-format=h264",
-                f"--bit-rate={self.bitrate}", f"--time-limit={SEGMENT_SECS}"]
-        if self.capture_size is not None:
-            args.append(f"--size={self.capture_size[0]}x{self.capture_size[1]}")
-        rec = subprocess.Popen(args + ["-"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        """scrcpy writes Matroska into a FIFO; ffmpeg decodes it to raw RGB.
+
+        Order matters: opening a FIFO blocks until the other end opens too,
+        so scrcpy is started first and ffmpeg attaches to it.
+
+        A FIFO open with no writer blocks FOREVER, which is how a diagnostic
+        of mine sat wedged for 18 minutes: scrcpy died instantly ("Could not
+        find any ADB device") and ffmpeg waited on a pipe nobody would ever
+        write to. Hence the device check below, and `any` rather than `all`
+        in wait_first -- one dead process is a dead pipeline, not half a
+        working one."""
+        if not self.devices():
+            raise StreamError(
+                "no authorised adb device; refusing to open a FIFO that "
+                "nothing will write to (it would block forever)")
+        self._fifo_dir = tempfile.mkdtemp(prefix="crbot-stream-")
+        fifo = os.path.join(self._fifo_dir, "video.mkv")
+        os.mkfifo(fifo)
+
+        rec = subprocess.Popen(
+            [self.scrcpy, "--no-window", "--no-audio", "--no-control",
+             f"--max-size={self.max_size}", f"--video-bit-rate={self.bitrate}",
+             "--record-format=mkv", f"--record={fifo}"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         dec = subprocess.Popen(
             [self.ffmpeg, "-loglevel", "error", "-fflags", "nobuffer",
-             "-flags", "low_delay", "-probesize", "32", "-analyzeduration", "0",
-             "-f", "h264", "-i", "pipe:0",
+             "-flags", "low_delay", "-i", fifo,
              "-vf", f"scale={self.w}:{self.h}",
              "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
-            stdin=rec.stdout, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        rec.stdout.close()          # so rec sees EOF if ffmpeg dies
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self._procs = [rec, dec]
         return dec
 
     def _reader(self):
         nbytes = self.w * self.h * 3
         while not self._stop.is_set():
-            dec = self._spawn()
+            try:
+                dec = self._spawn()
+            except StreamError:
+                break               # no device: do not spin respawning
             while not self._stop.is_set():
                 buf = dec.stdout.read(nbytes)
                 if len(buf) < nbytes:
-                    break           # segment ended, or the pipe died
+                    break                      # pipeline ended or died
                 img = np.frombuffer(buf, np.uint8).reshape(self.h, self.w, 3)
                 with self._lock:
                     self._frame, self._stamp = img, time.perf_counter()
@@ -131,38 +163,23 @@ class Stream:
         for p in self._procs:
             try:
                 p.kill()
+                p.wait(timeout=2)
             except Exception:
                 pass
         self._procs = []
+        if self._fifo_dir:
+            shutil.rmtree(self._fifo_dir, ignore_errors=True)
+            self._fifo_dir = None
 
     # ------------------------------------------------------------ interface
-
-    @staticmethod
-    def device_recorders():
-        """-> PIDs of screenrecord processes already running on the phone.
-
-        There is one hardware encoder. A second screenrecord fighting the
-        first is a good way to wedge it, so refuse to start rather than add
-        to the pile."""
-        try:
-            out = subprocess.run(["adb", "shell", "ps", "-A"],
-                                 capture_output=True, timeout=10).stdout.decode()
-        except Exception:
-            return []
-        return [ln.split()[1] for ln in out.splitlines()
-                if ln.strip().endswith("screenrecord")]
 
     def start(self):
         if self._thread is not None:
             return self
-        stuck = self.device_recorders()
-        if stuck:
-            raise StreamError(
-                f"screenrecord is already running on the device (pids "
-                f"{', '.join(stuck)}). Stop it first: "
-                f"`adb shell killall screenrecord`. If that does not clear "
-                f"them they are wedged in the encoder and survive SIGKILL -- "
-                f"reboot the phone.")
+        if shutil.which(self.scrcpy) is None:
+            raise StreamError("scrcpy not found. brew install scrcpy")
+        if shutil.which(self.ffmpeg) is None:
+            raise StreamError("ffmpeg not found. brew install ffmpeg")
         self._thread = threading.Thread(target=self._reader, daemon=True)
         self._thread.start()
         return self
@@ -171,33 +188,40 @@ class Stream:
         self._stop.set()
         self._kill()
         if self._thread is not None:
-            self._thread.join(timeout=3)
+            self._thread.join(timeout=5)
             self._thread = None
 
     def latest(self):
         """The newest decoded frame, or None if none has arrived yet."""
         with self._lock:
-            return None if self._frame is None else self._frame
+            return self._frame
 
     def age(self) -> float:
-        """Seconds since the newest frame was decoded. This is how stale the
-        bot's view of the board is, before it even starts thinking."""
+        """Seconds since the newest frame was decoded -- how stale the bot's
+        view of the board is before it even starts thinking."""
         with self._lock:
-            return float("inf") if self._frame is None else time.perf_counter() - self._stamp
+            if self._frame is None:
+                return float("inf")
+            return time.perf_counter() - self._stamp
 
     def count(self) -> int:
         with self._lock:
             return self._count
 
-    def wait_first(self, timeout=20.0):
+    def wait_first(self, timeout=30.0):
         t0 = time.perf_counter()
         while time.perf_counter() - t0 < timeout:
             if self.latest() is not None:
                 return time.perf_counter() - t0
+            if self._procs and any(p.poll() is not None for p in self._procs):
+                raise StreamError(
+                    "scrcpy or ffmpeg exited before any frame arrived. Check "
+                    "the device is attached and `scrcpy --no-window "
+                    "--time-limit=3 --record=/tmp/t.mkv` works on its own.")
             time.sleep(0.02)
         raise StreamError(
-            f"no frame in {timeout}s. Is a device attached, and does "
-            f"`adb shell screenrecord --size={self.w}x{self.h}` work?")
+            f"no frame in {timeout}s. Check `scrcpy --no-window "
+            f"--time-limit=3 --record=/tmp/t.mkv` works on its own.")
 
     def __enter__(self):
         return self.start()
@@ -210,17 +234,20 @@ if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser(description="measure the streaming capture path")
     ap.add_argument("--secs", type=float, default=10.0)
-    ap.add_argument("--size", default=f"{DEFAULT_SIZE[0]}x{DEFAULT_SIZE[1]}")
+    ap.add_argument("--size", default=f"{DEFAULT_OUT_SIZE[0]}x{DEFAULT_OUT_SIZE[1]}",
+                    help="size WE decode to; ffmpeg scales, so anything goes")
+    ap.add_argument("--max-size", type=int, default=DEFAULT_MAX_SIZE,
+                    help="long edge scrcpy captures at, on the device")
     ap.add_argument("--bitrate", default=DEFAULT_BITRATE)
     a = ap.parse_args()
     w, h = (int(v) for v in a.size.lower().split("x"))
 
-    print(f"starting stream at {w}x{h}, {a.bitrate}...")
-    with Stream(size=(w, h), bitrate=a.bitrate, restart=False) as s:
+    print(f"capturing at max-size {a.max_size}, decoding to {w}x{h}...")
+    with Stream(size=(w, h), max_size=a.max_size, bitrate=a.bitrate,
+                restart=False) as s:
         first = s.wait_first()
         print(f"first frame after {first*1000:.0f}ms (startup, one-off)")
-        t0, n0 = time.perf_counter(), s.count()
-        ages = []
+        t0, n0, ages = time.perf_counter(), s.count(), []
         while time.perf_counter() - t0 < a.secs:
             ages.append(s.age())
             time.sleep(0.05)
