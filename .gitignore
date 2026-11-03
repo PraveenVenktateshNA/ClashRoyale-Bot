@@ -5,3 +5,4 @@ replay*.html
 !fixtures/*.png
 sessions/
 models/*.pt
+data/
