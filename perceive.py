@@ -1,0 +1,270 @@
+r"""Frame -> State. The input half of the loop.
+
+`capture.py` gives us pixels; `scripted.py` and `plan.py` want a `State`.
+This is the translation, and it is the last missing piece before the bot can
+play a real match.
+
+It is built in the order of "what can be read without training data":
+
+    elixir        read the bar               no data needed   DONE
+    tower HP      bar fill x known max HP    no data needed   DONE
+    clock         counted locally            no data needed   DONE
+    hand          template match 12 icons    needs 12 crops   DONE (bootstrap)
+    units         object detection (YOLO)    needs LABELS     NOT DONE
+
+The first four are deterministic readings of fixed screen furniture. The
+fifth is the real project: many small overlapping sprites that animate,
+rotate and get tinted by spells, each needing a class AND a position.
+Template matching cannot do that; a detector can. See `detect_units`.
+
+WHY FIXED RECTANGLES. Towers do not move, so their HP bars are always in the
+same place. The first attempt searched for the bars by colour and failed
+twice over -- it latched onto the blue roofs of our own towers and onto the
+gold crown emblems stamped on them. Fixed rectangles, verified against a real
+frame, are both simpler and more reliable. Every rectangle here is stored as
+a fraction of the frame and marked CALIBRATE.
+
+Absolute HP = bar fill fraction x max HP at that tower's king level, and the
+maxima (2400 king, 1400 princess at level 1) are confirmed in-game, not
+guessed.
+"""
+
+import json
+import pathlib
+
+import numpy as np
+
+from cards import BY_NAME, N_CARDS, tower_hp
+from capture import LAYOUT, Layout
+from state import (ELIXIR_MAX, MATCH_LENGTH, OpponentModel, State, Unit,
+                   elixir_rate)
+
+TEMPLATE_DIR = pathlib.Path(__file__).parent / "templates"
+
+
+# --------------------------------------------------------------- geometry
+
+# Tower HP bars, as (x0, x1, y0, y1) fractions. Measured on a OnePlus 11
+# frame at 1080x2412 by reading a zoomed crop with pixel rulers.  CALIBRATE
+BARS = {
+    "enemy_left":  (175/1080, 310/1080,  452/2412,  488/2412),
+    "enemy_right": (812/1080, 947/1080,  452/2412,  488/2412),
+    "enemy_king":  (476/1080, 654/1080,  226/2412,  262/2412),   # UNVERIFIED
+    "our_left":    (175/1080, 310/1080, 1482/2412, 1518/2412),
+    "our_right":   (812/1080, 947/1080, 1482/2412, 1518/2412),
+    "our_king":    (476/1080, 654/1080, 1776/2412, 1812/2412),
+}
+# State wants towers in the order (left, right, king).
+OUR_BARS = ("our_left", "our_right", "our_king")
+ENEMY_BARS = ("enemy_left", "enemy_right", "enemy_king")
+
+# The elixir bar.                                               CALIBRATE
+ELIXIR_RECT = (226/1080, 1041/1080, 2352/2412, 2384/2412)
+
+# Where a hand card's artwork sits, as a box around each slot centre, in
+# fractions of the frame.                                       CALIBRATE
+CARD_W, CARD_H = 0.135, 0.058
+
+
+def _rect(img, r):
+    h, w = img.shape[:2]
+    x0, x1, y0, y1 = r
+    return img[int(y0*h):int(y1*h), int(x0*w):int(x1*w)]
+
+
+# --------------------------------------------------------------- readings
+
+def read_tower_fracs(img, ours: bool):
+    """-> [left, right, king] HP fractions in 0..1. A tower with no bar has
+    been destroyed, which is what Clash Royale shows: the bar disappears with
+    the tower."""
+    out = []
+    for i, key in enumerate(OUR_BARS if ours else ENEMY_BARS):
+        frac = _bar_fill(_rect(img, BARS[key]), ours)
+        # A KING with no bar is undamaged, not dead: Clash Royale only draws
+        # the King Tower's bar once it has taken damage, and a destroyed king
+        # ends the match, so we would never be reading a frame after that.
+        # For a princess tower the opposite holds -- no bar means destroyed.
+        if frac == 0.0 and i == 2:
+            frac = 1.0
+        out.append(frac)
+    return out
+
+
+def _bar_fill(crop, ours: bool) -> float:
+    """Fraction of a tower HP bar that is still coloured.
+
+    The HP number is printed in white ON the bar, so a contiguous run of fill
+    is not reliable -- the text breaks it. Leftmost-to-rightmost fill pixel is,
+    because the text never extends past the bar's own ends."""
+    if crop.size == 0:
+        return 0.0
+    c = crop.astype(int)
+    R, G, B = c[:, :, 0], c[:, :, 1], c[:, :, 2]
+    fill = ((B > 150) & (B > R + 60) & (G > 80) & (G < 215) if ours
+            else (R > 170) & (R > G + 80) & (B > 70) & (B < 200))
+    counts = fill.sum(axis=1)
+    if counts.max() < 0.15 * crop.shape[1]:
+        return 0.0                              # destroyed: no bar at all
+    row = int(np.argmax(counts))
+    on = np.flatnonzero(fill[row])
+    return float(np.clip((on.max() + 1) / crop.shape[1], 0.0, 1.0))
+
+
+def read_elixir(img) -> float:
+    """-> 0..10. The bar is a solid magenta strip that fills left to right."""
+    c = _rect(img, ELIXIR_RECT).astype(int)
+    if c.size == 0:
+        return 0.0
+    R, G, B = c[:, :, 0], c[:, :, 1], c[:, :, 2]
+    pink = (R > 165) & (B > 150) & (G < 130)
+    counts = pink.sum(axis=1)
+    if counts.max() < 0.05 * c.shape[1]:
+        return 0.0
+    row = int(np.argmax(counts))
+    on = np.flatnonzero(pink[row])
+    frac = (on.max() + 1) / c.shape[1] if len(on) else 0.0
+    return float(np.clip(round(frac * ELIXIR_MAX * 2) / 2, 0.0, ELIXIR_MAX))
+
+
+# --------------------------------------------------------------- the hand
+
+def _slot_crop(img, slot: int, layout: Layout = LAYOUT):
+    h, w = img.shape[:2]
+    cx, cy = layout.slot_px(slot, w, h)
+    half_w, half_h = int(CARD_W * w / 2), int(CARD_H * h / 2)
+    return img[max(0, cy-half_h):cy+half_h, max(0, cx-half_w):cx+half_w]
+
+
+def _signature(crop, bins: int = 6):
+    """A small colour histogram, normalised. Robust to the level badge, the
+    elixir cost blob and the slight scaling between slots, which exact pixel
+    matching is not."""
+    if crop.size == 0:
+        return np.zeros(bins ** 3, np.float32)
+    q = (crop.astype(int) * bins // 256).clip(0, bins - 1)
+    idx = q[:, :, 0] * bins * bins + q[:, :, 1] * bins + q[:, :, 2]
+    hist = np.bincount(idx.ravel(), minlength=bins ** 3).astype(np.float32)
+    n = np.linalg.norm(hist)
+    return hist / n if n else hist
+
+
+def save_templates(img, names, layout: Layout = LAYOUT):
+    """Record the four cards currently in hand as reference signatures.
+    Call it over several matches until all 12 cards have been seen."""
+    TEMPLATE_DIR.mkdir(exist_ok=True)
+    store = load_templates()
+    for slot, name in enumerate(names):
+        if name is None:
+            continue
+        if name not in BY_NAME:
+            raise ValueError(f"unknown card {name!r}")
+        store[name] = _signature(_slot_crop(img, slot, layout)).tolist()
+    (TEMPLATE_DIR / "hand.json").write_text(json.dumps(store))
+    return sorted(store)
+
+
+def load_templates():
+    p = TEMPLATE_DIR / "hand.json"
+    return json.loads(p.read_text()) if p.exists() else {}
+
+
+def read_hand(img, layout: Layout = LAYOUT, templates=None):
+    """-> [card_id or None] x4, plus the match confidence for each slot."""
+    templates = load_templates() if templates is None else templates
+    if not templates:
+        return [None] * 4, [0.0] * 4
+    names = list(templates)
+    mat = np.array([templates[n] for n in names], np.float32)
+    ids, scores = [], []
+    for slot in range(4):
+        sig = _signature(_slot_crop(img, slot, layout))
+        sims = mat @ sig                       # both unit-norm: cosine
+        best = int(np.argmax(sims))
+        ids.append(BY_NAME[names[best]].id if sims[best] > 0.80 else None)
+        scores.append(float(sims[best]))
+    return ids, scores
+
+
+# --------------------------------------------------------------- units
+
+def detect_units(img):
+    """-> list[Unit]. NOT IMPLEMENTED.
+
+    This is the YOLO-shaped hole. The job is many small sprites that overlap,
+    animate, rotate and get tinted by spells, each needing a class (which of
+    12 cards), a position (converted to a tile via capture.Layout) and a
+    health-bar fraction. Template matching is the wrong tool; an object
+    detector is the right one, and its cost is not compute -- a YOLOv8n runs
+    in 30-60ms on an M1, against a 1021ms capture -- but LABELS.
+
+    The cheap way to get them: the bot knows what it deployed, where and
+    when, so its own units can be auto-labelled with no boxes drawn by hand.
+    Only the opponent's units need manual work, and pre-labelling those with
+    a rough model and correcting is far faster than starting from nothing.
+    """
+    raise NotImplementedError(
+        "unit detection needs a trained detector; see the docstring")
+
+
+# --------------------------------------------------------------- assembly
+
+def perceive(img, t: float, own_levels=None, king_level: int = 1,
+             enemy: OpponentModel = None, layout: Layout = LAYOUT,
+             with_units: bool = False) -> State:
+    """Build a State from one frame.
+
+    `t` is the match clock in seconds, counted by the caller rather than read
+    off the screen: it is known exactly from when the match started, and
+    reading it would mean OCR for a number we already have.
+
+    `enemy` is carried across frames by the caller, because the opponent model
+    is accumulated (what they have played, their cycle) and cannot be
+    recovered from a single frame.
+    """
+    st = State(t=t,
+               own_elixir=read_elixir(img),
+               hand=[c for c in read_hand(img, layout)[0] if c is not None],
+               next_card=None,
+               units=detect_units(img) if with_units else [],
+               own_towers=read_tower_fracs(img, ours=True),
+               enemy_towers=read_tower_fracs(img, ours=False),
+               enemy=enemy if enemy is not None else OpponentModel(),
+               king_level=king_level)
+    if own_levels is not None:
+        st.own_levels = list(own_levels)
+    return st
+
+
+def absolute_tower_hp(fracs, king_level: int = 1):
+    """Fractions -> HP. The maxima are confirmed in-game: 2400 king, 1400
+    princess at king level 1."""
+    return [round(f * tower_hp(king_level, king=(i == 2)))
+            for i, f in enumerate(fracs)]
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--frame", help="a .npy frame to read instead of the phone")
+    a = ap.parse_args()
+
+    if a.frame:
+        img = np.load(a.frame)
+    else:
+        import capture
+        img = capture.screen()
+    print(f"frame {img.shape[1]}x{img.shape[0]}\n")
+
+    ours = read_tower_fracs(img, ours=True)
+    theirs = read_tower_fracs(img, ours=False)
+    print(f"{'tower':14s} {'frac':>6s} {'HP':>6s}")
+    for side, fr in (("ours", ours), ("enemy", theirs)):
+        for name, f, hp in zip(("left", "right", "king"), fr,
+                               absolute_tower_hp(fr)):
+            tag = "DESTROYED" if f == 0.0 else f"{hp:6d}"
+            print(f"{side+' '+name:14s} {f:6.3f} {tag:>9s}")
+    print(f"\nelixir {read_elixir(img):.1f}")
+    ids, scores = read_hand(img)
+    print(f"hand   {ids}  confidence {[round(s,2) for s in scores]}"
+          + ("   (no templates saved yet)" if not load_templates() else ""))

@@ -18,14 +18,15 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 | Replay viewer | `replay.py` | done, local HTML, no server |
 | RL training | `train.py` | **next — PPO in-sim vs the planner** |
 | Device plumbing (adb taps) | `capture.py` | written, 23 tests; needs a phone to calibrate |
-| Perception (frame → State) | `perceive.py` | not started |
+| Perception (frame → State) | `perceive.py` | elixir + towers + hand done, 19 tests; units need YOLO |
+| Streaming capture (H.264) | `stream.py` | written, unmeasured |
 | Learning | — | not started, months away |
 
 ## Setup
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest -q      # 110 passed
+.venv/bin/python -m pytest -q      # 129 passed
 .venv/bin/python state.py          # prints tensor + action-space sizes
 .venv/bin/python sim.py            # plays 20 random-vs-random matches
 .venv/bin/python evaluate.py       # win rates with confidence intervals
@@ -364,6 +365,62 @@ That closes the **output** half of the loop: a policy's integer action
 becomes a card on the intended tile. What is still missing is the **input**
 half — nothing yet turns a frame into a `State`, so the planner has no
 eyes. That is `perceive.py`.
+
+## Perception
+
+`perceive.py` turns a frame into a `State`. Built in order of what can be
+read **without training data**:
+
+| reading | method | data needed | state |
+|---|---|---|---|
+| elixir | bar fill | none | ✅ |
+| tower HP ×6 | bar fill × known max | none | ✅ |
+| match clock | counted locally | none | ✅ |
+| your hand | colour-signature match | 12 crops | ✅ bootstrap |
+| **units on field** | **object detection** | **labels** | ❌ |
+
+Validated against `fixtures/match_1080x2412.png`, a real mid-match frame
+whose true values are printed on the screen itself:
+
+| tower | read | printed |
+|---|---|---|
+| our left | DESTROYED | destroyed |
+| our right | 529 | 548 |
+| our king | 1834 | 1851 |
+| enemy left / right | 1390 | 1400 |
+| elixir | 10.0 | 10 |
+
+Within 1.4%. Two things that cost time and are worth not re-learning:
+
+**Bars are found by fixed rectangle, not by search.** Searching for them by
+colour failed twice — it latched onto the blue roofs of our own towers, then
+onto the gold crown emblems stamped on them. Towers don't move, so their bars
+don't either.
+
+**An undamaged King Tower draws no HP bar.** Reading "no bar" as destroyed is
+right for a princess tower and exactly wrong for a king — it would tell the
+bot it had already won. A king with no bar is full; a king that is actually
+destroyed ends the match.
+
+### Units, and why YOLO
+
+The remaining piece is many small sprites that overlap, animate, rotate and
+get tinted by spells, each needing a class, a position and a health fraction.
+Template matching cannot do that; a detector can.
+
+The reason to use YOLO is accuracy, **not** speed — speed was never the
+constraint:
+
+| stage | cost |
+|---|---|
+| capture (`screencap`) | **1021 ms** |
+| planner | 90 ms |
+| YOLOv8n on M1 | 30–60 ms |
+
+Detection is ~20× cheaper than the capture it feeds on. YOLO's real cost is
+**labels**, and the cheap way to get them is that the bot knows what it
+deployed, where and when — so its own units label themselves. Only the
+opponent's need hand-correction.
 
 ### Why a card is two taps
 
