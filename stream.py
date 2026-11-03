@@ -35,7 +35,30 @@ viewer, and point its recording at a named pipe that ffmpeg decodes:
 Matroska is designed to be streamable, so it survives being written to a
 pipe where mp4 would not.
 
-TWO THINGS TO WATCH, both measured by `python stream.py --bench`:
+MEASURED on a OnePlus 11 (Android 16), 2026-11-03:
+
+    first frame      11068ms     one-off startup: pushing the scrcpy server
+    throughput       59.5 fps    17ms per frame
+    frame age        19ms mean, 42ms p90   (time since WE decoded it)
+    glass-to-RAM     222ms mean, 155..300  (tap -> change visible here)
+
+against `capture.screen()` at 1021ms per frame. The two latency numbers
+measure different things and the second is the honest one: frame age starts
+at our decode and ignores capture, encode and the USB hop, while the
+glass-to-RAM figure is a controlled tap timed until the change appears in a
+decoded frame. It includes the phone's own UI redraw, so it is an upper
+bound on what the pipeline costs.
+
+That makes live play arithmetically possible for the first time:
+
+    stream frame      <=222ms      was 1021ms
+    perceive()           0.1ms
+    plan()              ~90ms
+    adb input tap       ~110ms     measured, and not free
+                      ---------
+                       ~420ms      inside Clash Royale's ~1000ms deploy delay
+
+TWO THINGS TO WATCH:
 
   * ENCODING AND MUXING BUFFER. Bandwidth says a frame is cheap; that does
     not mean it arrives promptly. Throughput and latency are different
