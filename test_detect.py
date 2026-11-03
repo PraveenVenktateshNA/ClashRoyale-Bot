@@ -48,26 +48,36 @@ def test_allowed_classes_narrows_with_a_deck():
     assert detect.allowed_classes(deck) == {"knight", "giant"}
 
 
-def test_arena_box_covers_the_arena():
-    x0, y0, x1, y1 = detect.arena_box(SHAPE, margin=(0.0, 0.0))
+def test_arena_box_without_an_aspect_is_our_arena_rect():
+    x0, y0, x1, y1 = detect.arena_box(SHAPE, aspect=None)
     h, w = SHAPE[:2]
     assert x0 == pytest.approx(L.arena_left * w, abs=2)
     assert y1 == pytest.approx(L.arena_bottom * h, abs=2)
     assert x1 > x0 and y1 > y0
 
 
-def test_arena_box_margin_expands_and_clamps():
-    big = detect.arena_box(SHAPE, margin=(0.10, 0.10))
-    base = detect.arena_box(SHAPE, margin=(0.0, 0.0))
-    assert big[0] <= base[0] and big[2] >= base[2]
-    assert all(0 <= v for v in big)
-    assert big[2] <= SHAPE[1] and big[3] <= SHAPE[0]
+def test_arena_box_grows_to_the_training_aspect():
+    """The detector trained on crops of aspect 0.647, read from the dataset's
+    own layout.json. Our rect is 0.713, so it must grow vertically; feeding
+    0.713 squashes every sprite by 10% in the resize."""
+    x0, y0, x1, y1 = detect.arena_box(SHAPE)
+    assert (x1 - x0) / (y1 - y0) == pytest.approx(detect.TRAIN_ASPECT, abs=0.01)
+    base = detect.arena_box(SHAPE, aspect=None)
+    assert (y1 - y0) > (base[3] - base[1]), "grew in height, not width"
+    assert (x1 - x0) == pytest.approx(base[2] - base[0], abs=2)
 
 
-def test_negative_margin_shrinks_the_crop():
-    tight = detect.arena_box(SHAPE, margin=(0.0, -0.05))
-    base = detect.arena_box(SHAPE, margin=(0.0, 0.0))
-    assert tight[1] > base[1] and tight[3] < base[3]
+def test_arena_box_stays_centred_on_the_arena():
+    grown = detect.arena_box(SHAPE)
+    base = detect.arena_box(SHAPE, aspect=None)
+    assert (grown[1] + grown[3]) / 2 == pytest.approx((base[1] + base[3]) / 2, abs=2)
+
+
+def test_arena_box_is_clamped_to_the_frame():
+    for asp in (0.3, 0.647, 1.5):
+        x0, y0, x1, y1 = detect.arena_box(SHAPE, aspect=asp)
+        assert 0 <= x0 < x1 <= SHAPE[1]
+        assert 0 <= y0 < y1 <= SHAPE[0]
 
 
 def test_team_is_decided_by_half():
@@ -99,7 +109,7 @@ def test_detect_maps_boxes_to_tiles(monkeypatch):
     monkeypatch.setattr(detect, "load", lambda *a, **k: FakeModel())
 
     img = np.zeros(SHAPE, np.uint8)
-    units = detect.detect(img, margin=(0.0, 0.0))
+    units = detect.detect(img, aspect=None)
     assert len(units) == 1
     u = units[0]
     assert u.card_id == BY_NAME["Knight"].id

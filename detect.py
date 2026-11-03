@@ -16,11 +16,11 @@ TWO CORRECTIONS WE APPLY, because we know things the model does not.
    turns that from a wrong answer into the right one, for free, and costs
    nothing if we later widen the arena.
 
-2. ARENA CROP. The model expects a 568x896 crop of the arena, taken from
-   16:9 footage. This phone is 20:9, so the arena is a different shape in
-   frame and a naive resize distorts every sprite. Detection quality is
-   visibly sensitive to this, so the crop is a calibrated constant rather
-   than an assumption.
+2. ARENA CROP. The model expects a 568x896 crop whose source aspect is
+   0.647 -- read from the dataset's own layout.json, which records the crop
+   box per video, not guessed. Our calibrated arena rect is 0.713, so it is
+   ~10% short vertically; feeding it unchanged squashes every sprite in the
+   resize. `arena_box` grows our rect to 0.647 instead.
 
 HONEST STATUS. On our one labelled frame the model found every tower at
 0.86-0.97 but only about half the units, and the crop sweep that produced
@@ -41,8 +41,21 @@ from state import ARENA_H, ARENA_W, Unit
 
 WEIGHTS = pathlib.Path(__file__).parent / "models" / "cr_yolov8_v8.pt"
 MODEL_INPUT = (568, 896)        # what the detector was trained on
-CROP_MARGIN = (0.0, -0.05)      # fraction of arena size, CALIBRATE
 CONF = 0.25
+
+# The aspect ratio of the crop the detector was trained on, read from the
+# dataset's own layout.json rather than guessed: it records the crop box used
+# for each source video, and across sources the shape is constant.
+#
+#     1280x720 source -> crop 433.6x669.4 -> 0.648
+#     720x1030 source -> crop 503.3x778.0 -> 0.647
+#
+# Our calibrated arena rect is 1036x1452 = 0.713, so it is about 10% short
+# vertically against what the model expects. Feeding it a 0.713 crop squashes
+# every sprite by 10% in the resize to 568x896, which is exactly the kind of
+# distortion a detector is sensitive to. `arena_box` expands our rect
+# vertically to hit this instead of using a hand-tuned margin.
+TRAIN_ASPECT = 0.647
 
 # Their class name for each of our cards. Their set is singular where ours is
 # plural ("archer" vs "Archers") because a box is one unit, not one card.
@@ -76,16 +89,23 @@ def load(weights=WEIGHTS):
     return _model
 
 
-def arena_box(shape, layout: Layout = LAYOUT, margin=CROP_MARGIN):
-    """-> (x0, y0, x1, y1) of the crop handed to the detector."""
+def arena_box(shape, layout: Layout = LAYOUT, aspect: float = TRAIN_ASPECT):
+    """-> (x0, y0, x1, y1), our arena rect grown to the detector's aspect.
+
+    Grown symmetrically in whichever direction is short, so the arena stays
+    centred and tile positions still map linearly. Clamped to the frame."""
     h, w = shape[:2]
-    mx, my = margin
-    aw = (layout.arena_right - layout.arena_left) * w
-    ah = (layout.arena_bottom - layout.arena_top) * h
-    return (max(0, int(layout.arena_left * w - mx * aw)),
-            max(0, int(layout.arena_top * h - my * ah)),
-            min(w, int(layout.arena_right * w + mx * aw)),
-            min(h, int(layout.arena_bottom * h + my * ah)))
+    x0, x1 = layout.arena_left * w, layout.arena_right * w
+    y0, y1 = layout.arena_top * h, layout.arena_bottom * h
+    bw, bh = x1 - x0, y1 - y0
+    if aspect is not None:
+        if bw / bh > aspect:            # too wide: add height
+            grow = (bw / aspect - bh) / 2
+            y0, y1 = y0 - grow, y1 + grow
+        else:                           # too tall: add width
+            grow = (bh * aspect - bw) / 2
+            x0, x1 = x0 - grow, x1 + grow
+    return (max(0, int(x0)), max(0, int(y0)), min(w, int(x1)), min(h, int(y1)))
 
 
 def allowed_classes(deck=None):
@@ -96,7 +116,7 @@ def allowed_classes(deck=None):
 
 
 def detect(img, layout: Layout = LAYOUT, conf: float = CONF, deck=None,
-           restrict: bool = True, margin=CROP_MARGIN):
+           restrict: bool = True, aspect: float = TRAIN_ASPECT):
     """-> list[Unit] in OUR tile coordinates.
 
     Team is inferred from which half of the arena a unit stands in, which is
@@ -108,7 +128,7 @@ def detect(img, layout: Layout = LAYOUT, conf: float = CONF, deck=None,
     m = load()
     names = allowed_classes(deck) if restrict else None
 
-    x0, y0, x1, y1 = arena_box(img.shape, layout, margin)
+    x0, y0, x1, y1 = arena_box(img.shape, layout, aspect)
     crop = img[y0:y1, x0:x1]
     ch, cw = crop.shape[:2]
     small = np.asarray(Image.fromarray(crop).resize(MODEL_INPUT))
