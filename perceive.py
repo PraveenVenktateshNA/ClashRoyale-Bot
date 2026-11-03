@@ -189,7 +189,7 @@ def read_hand(img, layout: Layout = LAYOUT, templates=None):
 # --------------------------------------------------------------- units
 
 def detect_units(img):
-    """-> list[Unit]. NOT IMPLEMENTED.
+    """-> list[Unit], via `detect.py`.
 
     This is the YOLO-shaped hole. The job is many small sprites that overlap,
     animate, rotate and get tinted by spells, each needing a class (which of
@@ -203,8 +203,8 @@ def detect_units(img):
     Only the opponent's units need manual work, and pre-labelling those with
     a rough model and correcting is far faster than starting from nothing.
     """
-    raise NotImplementedError(
-        "unit detection needs a trained detector; see the docstring")
+    import detect
+    return detect.detect(img)
 
 
 # --------------------------------------------------------------- assembly
