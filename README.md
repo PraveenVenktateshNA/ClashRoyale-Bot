@@ -19,7 +19,7 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 | RL training | `train.py` | **next — PPO in-sim vs the planner** |
 | Device plumbing (adb taps) | `capture.py` | written, 23 tests; needs a phone to calibrate |
 | Perception (frame → State) | `perceive.py` | elixir + towers + hand done, 19 tests; units need YOLO |
-| Streaming capture (H.264) | `stream.py` | written, unmeasured |
+| Streaming capture (scrcpy) | `stream.py` | done, 59.5 fps, ~222ms end to end |
 | Learning | — | not started, months away |
 
 ## Setup
@@ -349,10 +349,51 @@ need single frames. It is not fine for **live play**, which needs the whole
 see–think–tap loop inside Clash Royale's ~1000 ms deploy delay — capture
 alone would eat all of it.
 
-The fix, when live play is the thing being built: stop shipping raw frames.
-`screenrecord --output-format=h264 --size WxH -` emits a hardware-encoded
-stream, turning a frame into tens of KB. Deferred deliberately — it is a
-Phase 3 problem and optimising it now would be guessing at requirements.
+**Fixed** by `stream.py`, which stops shipping raw frames.
+
+`adb screenrecord` was the obvious route and it does not work on this phone:
+on a OnePlus 11 running Android 16 it never emits a byte and then cannot be
+killed — the process survives SIGKILL, a device-side `timeout` and its own
+`--time-limit`, and only a reboot clears it. That happened at a bad size and
+again at native size, screen awake and the game in the foreground, so it is
+the binary rather than the arguments. The precise cause was never
+established; that the path is unusable here was.
+
+scrcpy captures through SurfaceControl and MediaCodec instead, and works. We
+run `scrcpy --no-window` recording Matroska into a named pipe that ffmpeg
+decodes — mkv because it survives a pipe, where mp4 would need to seek back
+and patch its header.
+
+Measured on the same phone:
+
+| | `screencap` | scrcpy stream |
+|---|---|---|
+| per frame | 1021 ms | **17 ms** (59.5 fps) |
+| staleness when read | — | 19 ms mean, 42 ms p90 |
+| glass-to-RAM (tap → visible) | — | **222 ms** mean (155–300) |
+
+The last row is the honest one: frame age starts at our decode and ignores
+capture, encode and the USB hop, while glass-to-RAM is a controlled tap timed
+until the change appears in a decoded frame. It includes the phone's own UI
+redraw, so it is an upper bound.
+
+Startup costs 11 s once, pushing the scrcpy server — irrelevant per match,
+and a reason to hold the stream open rather than reopen it.
+
+### The latency budget, finally closed
+
+| stage | cost |
+|---|---|
+| stream a frame | ≤222 ms (was 1021 ms) |
+| `perceive()` | **0.1 ms** |
+| `plan()` | ~90 ms |
+| `adb input tap` | **~110 ms** (measured; not free) |
+| **total** | **~420 ms** |
+
+Inside Clash Royale's own ~1000 ms deploy delay, so **live play is
+arithmetically possible**. It was not before: capture alone exceeded the
+whole budget. Note that the tap costs more than the planner does — if
+anything ever needs optimising next, it is the output side, not the thinking.
 
 ### Verified on real hardware
 
