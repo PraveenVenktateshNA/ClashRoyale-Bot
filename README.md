@@ -16,7 +16,7 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 | Policy evaluation harness | `evaluate.py` | done, Wilson CIs |
 | Replay viewer | `replay.py` | done, local HTML, no server |
 | RL training | `train.py` | **next — PPO in-sim vs the planner** |
-| Device plumbing (adb taps) | `capture.py` | blocked on an Android device |
+| Device plumbing (adb taps) | `capture.py` | written, 23 tests; needs a phone to calibrate |
 | Perception (frame → State) | `perceive.py` | not started |
 | Learning | — | not started, months away |
 
@@ -24,7 +24,7 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest -q      # 81 passed
+.venv/bin/python -m pytest -q      # 104 passed
 .venv/bin/python state.py          # prints tensor + action-space sizes
 .venv/bin/python sim.py            # plays 20 random-vs-random matches
 .venv/bin/python evaluate.py       # win rates with confidence intervals
@@ -230,5 +230,33 @@ Perception can't be written without frames, and frames need a device.
    adb shell input tap 500 1200                 # we can touch
    ```
 
-Once `adb devices` shows your phone, `capture.py` and the perception work can
-start. **Use a throwaway account** — automation is against Supercell's ToS.
+`capture.py` is already written and waiting. The moment `adb devices` lists
+your phone:
+
+```sh
+.venv/bin/python capture.py --bench          # how fast can we see?
+.venv/bin/python capture.py --calibrate      # writes calibration.png
+open calibration.png
+```
+
+The calibration image draws our 18×32 tile grid over a real screenshot. Check
+two things by eye: the **blue lines should sit on the river**, and the
+**magenta dot on your own king tower**. If they're off, the fractions in
+`capture.py`'s `Layout` get nudged until they aren't — that's the entire
+calibration step, and it only has to be done once per device.
+
+Then aim-test a tap before trusting it with a real match:
+
+```sh
+.venv/bin/python capture.py --tap 9 20 --slot 0   # play hand slot 0 at (9,20)
+```
+
+**Use a throwaway account** — automation is against Supercell's ToS.
+
+### Why a card is two taps
+
+Clash Royale needs the card selected first, then the tile. So an action
+`(card_id, tile)` becomes *tap the hand slot holding that card*, then *tap the
+tile*. The slot is looked up in the **observed** hand, which is exactly why
+actions carry a card identity and not a slot index: slots shuffle as cards
+cycle, identities don't.
