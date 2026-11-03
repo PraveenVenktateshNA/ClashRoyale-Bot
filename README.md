@@ -328,6 +328,31 @@ Then aim-test a tap before trusting it with a real match:
 
 **Use a throwaway account** — automation is against Supercell's ToS.
 
+### Capture latency is the real-time budget
+
+Measured on a OnePlus 11 (1080×2412, Android):
+
+| path | latency |
+|---|---|
+| raw `screencap` | **1021 ms** [922, 1102] |
+| PNG `screencap -p` | 1699 ms [1629, 1777] |
+
+Where it goes: ~190 ms is `screencap` on the phone, **~900 ms is shipping a
+10.4 MB raw RGBA frame over USB 2.0** at ~11 MB/s. The OnePlus 11's port is
+USB 2.0, so a better cable changes nothing, and compressing on device is a
+wash — `screencap | gzip -1` reaches 4.5 MB but spends the saved transfer
+time on CPU (~1.0 s total, measured).
+
+This is fine for **calibration** and for **recording training data**, which
+need single frames. It is not fine for **live play**, which needs the whole
+see–think–tap loop inside Clash Royale's ~1000 ms deploy delay — capture
+alone would eat all of it.
+
+The fix, when live play is the thing being built: stop shipping raw frames.
+`screenrecord --output-format=h264 --size WxH -` emits a hardware-encoded
+stream, turning a frame into tens of KB. Deferred deliberately — it is a
+Phase 3 problem and optimising it now would be guessing at requirements.
+
 ### Why a card is two taps
 
 Clash Royale needs the card selected first, then the tile. So an action
