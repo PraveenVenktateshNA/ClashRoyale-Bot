@@ -148,7 +148,7 @@ class Sim:
     """One match. `step(action_p1, action_p2)` advances by TICK seconds."""
 
     def __init__(self, deck1=None, deck2=None, levels1=None, levels2=None,
-                 seed=None):
+                 seed=None, shuffle=True):
         from cards import START_LEVELS
         self.rng = np.random.default_rng(seed)
         # Time is counted in integer ticks, never accumulated as a float.
@@ -157,15 +157,28 @@ class Sim:
         self.ticks = 0
         self.entities: list = []
         self.pending: list = []        # (ready_tick, team, card_id, x, y)
+        # Real Clash Royale shuffles the 8-card cycle at match start. Without
+        # this, `seed` reaches nothing but `random_policy`, so two
+        # deterministic policies replay one identical match for every seed --
+        # and 200 "matches" are 1 match reported 200 times, with a confidence
+        # interval that means nothing. Shuffling is what makes a seed a match.
         self.sides = {
-            +1: Side(Deck(list(deck1 or TRAINING_CAMP_DECK)),
+            +1: Side(Deck(self._order(deck1, shuffle)),
                      list(levels1 or START_LEVELS)),
-            -1: Side(Deck(list(deck2 or TRAINING_CAMP_DECK)),
+            -1: Side(Deck(self._order(deck2, shuffle)),
                      list(levels2 or START_LEVELS)),
         }
         self.opp_model = {+1: OpponentModel(), -1: OpponentModel()}
         for team in (+1, -1):
             self._spawn_towers(team)
+
+    def _order(self, deck, shuffle: bool) -> list:
+        """The starting cycle order for one side. Both sides draw from the
+        same rng in a fixed order, so one seed reproduces one whole match."""
+        order = list(deck or TRAINING_CAMP_DECK)
+        if shuffle:
+            self.rng.shuffle(order)
+        return order
 
     @property
     def t(self) -> float:

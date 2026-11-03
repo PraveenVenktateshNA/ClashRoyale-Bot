@@ -312,3 +312,55 @@ def test_throughput_is_fast_enough_for_rl():
     play_match(pol, pol, seed=0)
     elapsed = time.perf_counter() - t0
     assert elapsed < 2.0, f"a match took {elapsed:.2f}s -- too slow for RL"
+
+
+# ------------------------------------------------- deck shuffling (match variety)
+
+def test_seeds_produce_different_matches():
+    """Before the deck was shuffled, `seed` reached nothing but random_policy,
+    so two deterministic policies replayed ONE identical match for every seed
+    -- and n "matches" were 1 match reported n times, with a meaningless
+    confidence interval. This is the test that would have caught it."""
+    import scripted
+    margins = set()
+    for seed in range(6):
+        sim = Sim(seed=seed)
+        while not sim.over:
+            sim.step(scripted.policy(sim, +1), scripted.policy(sim, -1))
+        margins.add(round(sum(t.hp_frac for t in sim.towers(+1))
+                          - sum(t.hp_frac for t in sim.towers(-1)), 6))
+    assert len(margins) > 1, "every seed gave the identical match"
+
+
+def test_shuffle_changes_the_opening_hand():
+    hands = {tuple(Sim(seed=s).sides[+1].deck.hand) for s in range(8)}
+    assert len(hands) > 1
+
+
+def test_both_sides_are_shuffled_independently():
+    sim = Sim(seed=0)
+    assert sim.sides[+1].deck.hand != sim.sides[-1].deck.hand
+
+
+def test_shuffle_false_pins_the_deck_order():
+    for s in range(3):
+        sim = Sim(seed=s, shuffle=False)
+        assert sim.sides[+1].deck.hand == TRAINING_CAMP_DECK[:4]
+        assert sim.sides[+1].deck.queue == TRAINING_CAMP_DECK[4:]
+
+
+def test_a_seed_still_reproduces_its_match_exactly():
+    """Shuffling must not cost reproducibility: one seed, one match."""
+    import scripted
+    def run(seed):
+        sim = Sim(seed=seed)
+        while not sim.over:
+            sim.step(scripted.policy(sim, +1), scripted.policy(sim, -1))
+        return sim.result()[:3], round(sum(t.hp_frac for t in sim.towers(+1)), 9)
+    assert run(11) == run(11)
+
+
+def test_shuffle_keeps_all_eight_cards_exactly_once():
+    for s in range(6):
+        d = Sim(seed=s).sides[+1].deck
+        assert sorted(d.hand + d.queue) == sorted(TRAINING_CAMP_DECK)
