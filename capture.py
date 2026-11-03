@@ -78,7 +78,14 @@ class Layout:
 
     Stored as fractions so the numbers survive a change of resolution, but
     they were measured on one device and one aspect ratio. A phone with a
-    different aspect ratio needs them re-measured, not rescaled."""
+    different aspect ratio needs them re-measured, not rescaled.
+
+    VERIFIED END TO END in a live match, 2026-11-03: deploying hand slot 0 at
+    tile (9, 20) put the unit at (9.13, 20.10) -- 0.13 x 0.10 tiles of error,
+    confirmed both by image differencing and by eye. The grid is also skin
+    independent: it was fitted on one arena's art and verified in a different
+    one. Worth re-running the check on a phone with a different aspect ratio,
+    or if Supercell ever changes the arena framing."""
     arena_left: float = 0.0187
     arena_right: float = 0.9776
     arena_top: float = 0.1337

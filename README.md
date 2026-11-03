@@ -353,6 +353,18 @@ The fix, when live play is the thing being built: stop shipping raw frames.
 stream, turning a frame into tens of KB. Deferred deliberately — it is a
 Phase 3 problem and optimising it now would be guessing at requirements.
 
+### Verified on real hardware
+
+Deploying hand slot 0 at tile (9, 20) in a live match put the unit at
+**(9.13, 20.10)** — 0.13 × 0.10 tiles of error, confirmed by image
+differencing and by eye. The grid was fitted on one arena's artwork and
+verified in a different one, so it is skin independent.
+
+That closes the **output** half of the loop: a policy's integer action
+becomes a card on the intended tile. What is still missing is the **input**
+half — nothing yet turns a frame into a `State`, so the planner has no
+eyes. That is `perceive.py`.
+
 ### Why a card is two taps
 
 Clash Royale needs the card selected first, then the tile. So an action
