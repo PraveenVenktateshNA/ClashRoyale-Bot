@@ -212,3 +212,39 @@ def test_custom_layout_overrides_the_default(taps):
                    arena_bottom=1.0, hand_y=0.9, hand_x=(0.1, 0.2, 0.3, 0.4))
     px, py = tight.tile_px(0, 0, ARENA_W * 2, ARENA_H * 2)
     assert (px, py) == (1, 1), "half a cell into a 2px cell"
+
+
+# ------------------------------------------------- streaming capture guards
+
+def test_stream_rejects_sizes_the_encoder_can_wedge_on():
+    """540x1206 wedged a OnePlus 11's hardware encoder: the screenrecord
+    processes became unkillable, surviving SIGKILL, and only a reboot cleared
+    them. Heights that are not a multiple of 16 are the known hazard."""
+    import stream
+    for bad in [(540, 1206), (541, 1216), (1080, 2412)]:
+        with pytest.raises(ValueError, match="multiple of 16"):
+            stream.Stream(capture_size=bad)
+
+
+def test_stream_accepts_native_and_aligned_sizes():
+    import stream
+    stream.Stream(capture_size=None)          # native: always supported
+    stream.Stream(capture_size=(544, 1216))   # both multiples of 16
+
+
+def test_stream_refuses_to_start_beside_another_recorder(monkeypatch):
+    """One hardware encoder. A second screenrecord fighting the first is how
+    the first one got wedged."""
+    import stream
+    monkeypatch.setattr(stream.Stream, "device_recorders",
+                        staticmethod(lambda: ["12212"]))
+    with pytest.raises(stream.StreamError, match="already running"):
+        stream.Stream().start()
+
+
+def test_stream_out_size_is_independent_of_capture_size():
+    """We decode to whatever size we like -- ffmpeg scales -- so the encoder
+    never has to be asked for an awkward one."""
+    import stream
+    s = stream.Stream(size=(540, 1206), capture_size=None)
+    assert (s.w, s.h) == (540, 1206)

@@ -42,7 +42,17 @@ import time
 
 import numpy as np
 
-DEFAULT_SIZE = (540, 1206)      # half-size: plenty for perception
+# Capture at the phone's NATIVE size and let ffmpeg scale afterwards.
+#
+# Do not pass a custom --size to screenrecord unless it is a size the AVC
+# encoder actually supports. Asking for 540x1206 -- height not a multiple of
+# 16 -- wedged the encoder on a OnePlus 11: the screenrecord processes became
+# unkillable (stuck in an uninterruptible kernel call, surviving SIGKILL) and
+# only a reboot cleared them. screenrecord's own --help warns to "use a size
+# supported by the AVC encoder". Native is always supported, costs nothing
+# extra over H.264, and software scaling on this end is free.
+DEFAULT_CAPTURE_SIZE = None     # None = the phone's native resolution
+DEFAULT_OUT_SIZE = (540, 1206)  # what WE decode to; ffmpeg scales, so any size
 DEFAULT_BITRATE = "4M"
 SEGMENT_SECS = 175              # under screenrecord's 180s ceiling
 
@@ -58,9 +68,18 @@ class Stream:
             img = s.latest()        # newest decoded frame, or None
     """
 
-    def __init__(self, size=DEFAULT_SIZE, bitrate=DEFAULT_BITRATE,
-                 restart=True, adb="adb", ffmpeg="ffmpeg"):
-        self.w, self.h = size
+    def __init__(self, size=DEFAULT_OUT_SIZE, capture_size=DEFAULT_CAPTURE_SIZE,
+                 bitrate=DEFAULT_BITRATE, restart=True, adb="adb",
+                 ffmpeg="ffmpeg"):
+        self.w, self.h = size                 # decoded frame size (ours)
+        if capture_size is not None:
+            cw, ch = capture_size
+            if cw % 16 or ch % 16:
+                raise ValueError(
+                    f"capture size {cw}x{ch} is not a multiple of 16. The AVC "
+                    f"encoder can wedge on sizes it does not support, and the "
+                    f"stuck screenrecord survives SIGKILL. Use None (native).")
+        self.capture_size = capture_size
         self.bitrate = bitrate
         self.restart = restart
         self.adb, self.ffmpeg = adb, ffmpeg
@@ -75,10 +94,11 @@ class Stream:
     # ------------------------------------------------------------ plumbing
 
     def _spawn(self):
-        rec = subprocess.Popen(
-            [self.adb, "exec-out", "screenrecord", "--output-format=h264",
-             f"--size={self.w}x{self.h}", f"--bit-rate={self.bitrate}",
-             f"--time-limit={SEGMENT_SECS}", "-"],
+        args = [self.adb, "exec-out", "screenrecord", "--output-format=h264",
+                f"--bit-rate={self.bitrate}", f"--time-limit={SEGMENT_SECS}"]
+        if self.capture_size is not None:
+            args.append(f"--size={self.capture_size[0]}x{self.capture_size[1]}")
+        rec = subprocess.Popen(args + ["-"],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         dec = subprocess.Popen(
             [self.ffmpeg, "-loglevel", "error", "-fflags", "nobuffer",
@@ -117,9 +137,32 @@ class Stream:
 
     # ------------------------------------------------------------ interface
 
+    @staticmethod
+    def device_recorders():
+        """-> PIDs of screenrecord processes already running on the phone.
+
+        There is one hardware encoder. A second screenrecord fighting the
+        first is a good way to wedge it, so refuse to start rather than add
+        to the pile."""
+        try:
+            out = subprocess.run(["adb", "shell", "ps", "-A"],
+                                 capture_output=True, timeout=10).stdout.decode()
+        except Exception:
+            return []
+        return [ln.split()[1] for ln in out.splitlines()
+                if ln.strip().endswith("screenrecord")]
+
     def start(self):
         if self._thread is not None:
             return self
+        stuck = self.device_recorders()
+        if stuck:
+            raise StreamError(
+                f"screenrecord is already running on the device (pids "
+                f"{', '.join(stuck)}). Stop it first: "
+                f"`adb shell killall screenrecord`. If that does not clear "
+                f"them they are wedged in the encoder and survive SIGKILL -- "
+                f"reboot the phone.")
         self._thread = threading.Thread(target=self._reader, daemon=True)
         self._thread.start()
         return self
