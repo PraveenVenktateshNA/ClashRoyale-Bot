@@ -216,35 +216,44 @@ def test_custom_layout_overrides_the_default(taps):
 
 # ------------------------------------------------- streaming capture guards
 
-def test_stream_rejects_sizes_the_encoder_can_wedge_on():
-    """540x1206 wedged a OnePlus 11's hardware encoder: the screenrecord
-    processes became unkillable, surviving SIGKILL, and only a reboot cleared
-    them. Heights that are not a multiple of 16 are the known hazard."""
+def test_stream_needs_its_binaries():
+    """scrcpy replaced `adb screenrecord`, which hangs unkillably on this
+    phone (OnePlus 11, Android 16). Missing tools should say so plainly
+    rather than time out."""
     import stream
-    for bad in [(540, 1206), (541, 1216), (1080, 2412)]:
-        with pytest.raises(ValueError, match="multiple of 16"):
-            stream.Stream(capture_size=bad)
+    with pytest.raises(stream.StreamError, match="scrcpy not found"):
+        stream.Stream(scrcpy="definitely-not-a-real-binary").start()
 
 
-def test_stream_accepts_native_and_aligned_sizes():
+def test_stream_refuses_to_start_with_no_device(monkeypatch):
+    """A FIFO open with no writer blocks FOREVER. scrcpy dying instantly --
+    "Could not find any ADB device" -- left an ffmpeg wedged on that open for
+    18 minutes. Check for a device before creating the pipe."""
     import stream
-    stream.Stream(capture_size=None)          # native: always supported
-    stream.Stream(capture_size=(544, 1216))   # both multiples of 16
+    monkeypatch.setattr(stream.Stream, "devices", staticmethod(list))
+    with pytest.raises(stream.StreamError, match="block forever"):
+        stream.Stream()._spawn()
 
 
-def test_stream_refuses_to_start_beside_another_recorder(monkeypatch):
-    """One hardware encoder. A second screenrecord fighting the first is how
-    the first one got wedged."""
+def test_stream_reports_a_dead_pipeline_instead_of_waiting(monkeypatch):
+    """One dead process is a dead pipeline, not half a working one. The old
+    code waited for ALL of them to die, so a dead scrcpy plus a blocked
+    ffmpeg looked healthy until the timeout."""
     import stream
-    monkeypatch.setattr(stream.Stream, "device_recorders",
-                        staticmethod(lambda: ["12212"]))
-    with pytest.raises(stream.StreamError, match="already running"):
-        stream.Stream().start()
+    s = stream.Stream()
+    class Dead:
+        def poll(self): return 1
+    class Alive:
+        def poll(self): return None
+    s._procs = [Dead(), Alive()]
+    with pytest.raises(stream.StreamError, match="exited before any frame"):
+        s.wait_first(timeout=1.0)
 
 
-def test_stream_out_size_is_independent_of_capture_size():
-    """We decode to whatever size we like -- ffmpeg scales -- so the encoder
-    never has to be asked for an awkward one."""
+def test_stream_decodes_to_the_size_we_ask_for():
+    """scrcpy scales on the device and ffmpeg scales again here, so the
+    decoded size is ours to choose and never has to suit the encoder."""
     import stream
-    s = stream.Stream(size=(540, 1206), capture_size=None)
+    s = stream.Stream(size=(540, 1206), max_size=1280)
     assert (s.w, s.h) == (540, 1206)
+    assert s.max_size == 1280
