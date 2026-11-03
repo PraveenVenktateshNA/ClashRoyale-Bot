@@ -18,7 +18,8 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 | Replay viewer | `replay.py` | done, local HTML, no server |
 | RL training | `train.py` | **next — PPO in-sim vs the planner** |
 | Device plumbing (adb taps) | `capture.py` | written, 23 tests; needs a phone to calibrate |
-| Perception (frame → State) | `perceive.py` | elixir + towers + hand done, 19 tests; units need YOLO |
+| Perception (frame → State) | `perceive.py` | elixir + towers + hand done |
+| Unit detection | `detect.py` | pretrained YOLOv8; towers excellent, units ~50% recall |
 | Streaming capture (scrcpy) | `stream.py` | done, 59.5 fps, ~222ms end to end |
 | Learning | — | not started, months away |
 
@@ -26,7 +27,7 @@ Full plan in [ROADMAP.md](ROADMAP.md).
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest -q      # 129 passed
+.venv/bin/python -m pytest -q      # 157 passed
 .venv/bin/python state.py          # prints tensor + action-space sizes
 .venv/bin/python sim.py            # plays 20 random-vs-random matches
 .venv/bin/python evaluate.py       # win rates with confidence intervals
@@ -443,7 +444,48 @@ right for a princess tower and exactly wrong for a king — it would tell the
 bot it had already won. A king with no bar is full; a king that is actually
 destroyed ends the match.
 
-### Units, and why YOLO
+### Units: a pretrained detector, not one we trained
+
+We did not train this. [SudhishNeel/clash-royale-detector](https://huggingface.co/SudhishNeel/clash-royale-detector)
+is a YOLOv8 built from ~19k hand-verified tracks off YouTube plus 30k
+synthetic arena frames, 174 classes, 0.839 mAP50 on phone frames. **All 12 of
+our cards are in it**, so the expensive part of this project — recording and
+labelling matches — was already done by someone else. Weights are 6.6 MB and
+gitignored; `detect.py` prints the download command if they are missing.
+
+Checked on a real frame of ours, not taken on trust:
+
+| | result |
+|---|---|
+| towers | ✅ all found, 0.86–0.97 |
+| deploy indicator (`clock`) | ✅ found — it marks a landing card |
+| units | ⚠️ **about half** found |
+| classes | ⚠️ unreliable — called an Arena 1 unit `electro-giant` |
+
+Detection is also **visibly sensitive to the arena crop**, because the model
+was trained on 568×896 crops from 16:9 footage and this phone is 20:9. The
+crop is a calibrated constant, not an assumption.
+
+**A fix that backfired, kept here as a warning.** Since an Arena 1 opponent
+can only own the same 12 cards we do, restricting the class set should turn
+`electro-giant` into the right answer for free. It does not: filtering
+*deletes* the detection instead of correcting it, so the unit we had just
+deployed went from wrongly-named to entirely invisible. A wrong label is
+recoverable; a blind spot is not. `detect.last_dropped` now records what was
+thrown away rather than hiding it.
+
+The proper fix is the second stage the same author ships: a DINOv2 crop
+classifier that names a unit from its box (82.8% out-of-sample, 96.1% above
+0.7 confidence). Detector finds boxes, classifier names them — and *that*
+classifier can be restricted to our 12 safely, because it picks the best
+allowed class instead of discarding the box.
+
+Also approximate: **team is inferred from which half of the arena a unit
+stands in**, since the detector reports no side. That is wrong for anything
+that has crossed the river. The real signal is the HP-bar colour above each
+unit, blue for ours and red for theirs.
+
+### Why YOLO at all
 
 The remaining piece is many small sprites that overlap, animate, rotate and
 get tinted by spells, each needing a class, a position and a health fraction.

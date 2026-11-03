@@ -134,9 +134,24 @@ def test_slots_have_distinguishable_signatures(frame):
 
 # --------------------------------------------------------------- units
 
-def test_unit_detection_is_honestly_unimplemented(frame):
-    with pytest.raises(NotImplementedError, match="detector"):
-        perceive.detect_units(frame)
+def test_unit_detection_is_wired_to_the_detector(frame, monkeypatch):
+    """perceive delegates to detect.py rather than inventing units. The
+    detector itself needs weights that are not in the repo, so this checks
+    the wiring, not the model."""
+    import detect
+    from state import Unit
+    sentinel = [Unit(card_id=0, team=-1, x=5, y=5, hp_frac=1.0)]
+    monkeypatch.setattr(detect, "detect", lambda img, **kw: sentinel)
+    assert perceive.detect_units(frame) is sentinel
+
+
+def test_perceive_with_units_uses_the_detector(frame, monkeypatch):
+    import detect
+    from state import Unit
+    monkeypatch.setattr(detect, "detect",
+                        lambda img, **kw: [Unit(0, -1, 5, 5, 1.0)])
+    st = perceive.perceive(frame, t=1.0, with_units=True)
+    assert len(st.units) == 1 and st.units[0].team == -1
 
 
 # --------------------------------------------------------------- assembly
