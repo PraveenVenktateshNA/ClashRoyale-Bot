@@ -20,7 +20,9 @@ SHAPE = (2412, 1080, 3)
 def test_every_arena_1_card_has_a_detector_class():
     for c in CARDS:
         assert c.name in detect.CLASS_OF, c.name
-    assert len(detect.CARD_OF) == 12
+    # Two vocabularies, pretrained and fine-tuned, both over our 12 cards.
+    assert len(detect.CARD_OF) == 24
+    assert set(detect.CARD_OF.values()) == {c.id for c in CARDS}
 
 
 def test_class_table_round_trips_to_our_card_ids():
@@ -40,12 +42,12 @@ def test_allowed_classes_is_arena_1_only():
     allowed = detect.allowed_classes()
     assert "electro-giant" not in allowed, "impossible at 0-400 trophies"
     assert "giant" in allowed and "knight" in allowed
-    assert len(allowed) == 12
+    assert {detect.CARD_OF[n] for n in allowed} == {c.id for c in CARDS}
 
 
 def test_allowed_classes_narrows_with_a_deck():
     deck = [BY_NAME["Knight"].id, BY_NAME["Giant"].id]
-    assert detect.allowed_classes(deck) == {"knight", "giant"}
+    assert detect.allowed_classes(deck) == {"knight", "giant", "Knight", "Giant"}
 
 
 def test_arena_box_without_an_aspect_is_our_arena_rect():
@@ -135,3 +137,13 @@ def test_unfieldable_classes_are_recorded_not_silently_dropped(monkeypatch):
     units = detect.detect(np.zeros(SHAPE, np.uint8))
     assert units == []
     assert detect.detect.last_dropped == [("electro-giant", pytest.approx(0.72))]
+
+
+def test_both_class_vocabularies_map_to_the_same_card():
+    """The pretrained model says `mini-pekka`; our fine-tune says
+    `Mini P.E.K.K.A`. Both must reach the same card id and pass the filter."""
+    from cards import BY_NAME
+    for ours, theirs in detect.CLASS_OF.items():
+        assert detect.CARD_OF[ours] == detect.CARD_OF[theirs] == BY_NAME[ours].id
+    allowed = detect.allowed_classes()
+    assert "Mini P.E.K.K.A" in allowed and "mini-pekka" in allowed
