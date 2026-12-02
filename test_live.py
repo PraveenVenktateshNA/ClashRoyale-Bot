@@ -101,7 +101,13 @@ def test_each_match_gets_its_own_video(tmp_path):
     assert [c.name for c in clips] == ["match_01.mkv"]
     want = 10.0 + live.PRE_ROLL + live.POST_ROLL
     assert live._duration(clips[0]) == pytest.approx(want, abs=1.5)
-    assert not (d / "video.mkv").exists(), "full run removed once clips are good"
+    assert (d / "video.mkv").exists(), "the full run is kept by default"
+
+
+def test_full_recording_removed_only_on_request(tmp_path):
+    d = _fake_session(tmp_path, [(1, 10.0, 20.0)])
+    assert live.cut_matches(d, keep_full=False)
+    assert not (d / "video.mkv").exists()
 
 
 def test_full_recording_kept_if_a_match_never_ended(tmp_path):

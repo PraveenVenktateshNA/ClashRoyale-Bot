@@ -169,14 +169,14 @@ def _duration(path) -> float:
         return 0.0
 
 
-def cut_matches(session_dir, keep_full=False):
+def cut_matches(session_dir, keep_full=True):
     """One video per match, cut from the run's recording by the start and end
     times logged in log.jsonl. Stream-copied, so it is instant and lossless;
     cuts snap to the nearest keyframe, which PRE_ROLL/POST_ROLL absorb.
 
-    The full-run recording is mostly menus and matchmaking, and this Mac is
-    short of disk, so once every clip is written AND has a real duration the
-    full recording is removed. Any failure keeps it."""
+    The full-run recording (menus and matchmaking included) is kept by
+    default: the user asked for the entire thing. `keep_full=False` removes
+    it, but only once every clip exists with a real duration."""
     d = pathlib.Path(session_dir)
     rows = [json.loads(l) for l in open(d / "log.jsonl")]
     starts = {r["n"]: r for r in rows if r["kind"] == "match_start" and "video_s" in r}
