@@ -34,7 +34,7 @@ import pathlib
 
 import numpy as np
 
-from cards import BY_NAME, N_CARDS, tower_hp
+from cards import BY_ID, BY_NAME, N_CARDS, tower_hp
 from capture import LAYOUT, Layout
 from state import (ELIXIR_MAX, MATCH_LENGTH, OpponentModel, State, Unit,
                    elixir_rate)
@@ -169,20 +169,165 @@ def load_templates():
     return json.loads(p.read_text()) if p.exists() else {}
 
 
-def read_hand(img, layout: Layout = LAYOUT, templates=None):
-    """-> [card_id or None] x4, plus the match confidence for each slot."""
+# A card we cannot afford is drawn in GREY, with a lighter diagonal sweep that
+# grows as elixir fills. The colour histogram is useless there -- all eight
+# cards collapse into a few grey levels -- so greyed cards are matched by
+# SHAPE: the card's luminance, contrast-normalised locally so the washed-out
+# sweep still shows its edges. Measured on 437 real grey crops from the first
+# two bot matches (2026-12-02): normalising globally misread five nearly
+# swept Mini P.E.K.K.As as Fireball; locally, the 5th-percentile margin over
+# the runner-up doubled (0.09 -> 0.18) and every hard case checked by eye was
+# right. The templates come from the COLOUR crops, so no grey card ever has
+# to be collected by hand.
+GREY_SATURATION = 40.0    # mean HSV saturation: colour cards 87-179, grey ~0
+GREY_MIN_SCORE = 0.30     # below this, a crop caught mid-animation
+GREY_MIN_MARGIN = 0.08    # ...or two cards too alike to call
+MIN_REAL_GREY = 3         # real grey sightings before they replace colour-derived
+
+
+def _is_grey(crop) -> bool:
+    import cv2
+    if crop.size == 0:
+        return False
+    return float(cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)[..., 1].mean()) < GREY_SATURATION
+
+
+def _shape_vec(crop):
+    """Unit vector of the card art's locally normalised luminance. The border
+    and the bottom cost badge are cut off: they are the same on every card."""
+    import cv2
+    g = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    h, w = g.shape
+    g = g[int(0.06 * h):int(0.80 * h), int(0.08 * w):int(0.92 * w)]
+    g = cv2.resize(g, (48, 60), interpolation=cv2.INTER_AREA)
+    x = g - cv2.GaussianBlur(g, (0, 0), 3.5)
+    x = x / (np.sqrt(cv2.GaussianBlur(x * x, (0, 0), 3.5)) + 4.0)
+    v = cv2.resize(x, (24, 30), interpolation=cv2.INTER_AREA).ravel()
+    v = v - v.mean()
+    n = np.linalg.norm(v)
+    return (v / n if n else v).astype(np.float32)
+
+
+def save_grey_templates(img, names, layout: Layout = LAYOUT):
+    """Shape templates from a frame whose named cards are in COLOUR."""
+    TEMPLATE_DIR.mkdir(exist_ok=True)
+    store = load_grey_templates()
+    for slot, name in enumerate(names):
+        if name is None:
+            continue
+        if name not in BY_NAME:
+            raise ValueError(f"unknown card {name!r}")
+        store[name] = _shape_vec(_slot_crop(img, slot, layout)).tolist()
+    (TEMPLATE_DIR / "hand_grey.json").write_text(json.dumps(store))
+    return sorted(store)
+
+
+def learn_grey_templates(frames, min_score: float = 0.97, layout: Layout = LAYOUT):
+    """Shape templates for greyed cards, learned from a match's frames IN
+    ORDER, with nothing labelled by hand. Two sources, averaged per card:
+
+      * every confidently read COLOUR sighting, converted to grey;
+      * every real GREY sighting, named by the next colour reading of the same
+        slot. A greyed card cannot be played, so it stays in its slot until it
+        turns colour -- at which point the colour matcher names it.
+
+    The second source matters: the game's grey is not a plain luminance
+    conversion. Grey Minions came out light-on-black where converting the
+    colour card gives dark-on-black, and colour-only templates never matched
+    them. Real grey crops also carry the elixir sweep at every stage.
+
+    One frame is not enough either: a single-frame template (a lifted
+    selected card, a frame mid-animation) never matched grey Musketeer."""
+    reads = []
+    for img in frames:
+        ids, scores, greyed = read_hand_detail(img, layout, grey={})
+        reads.append((img, ids, scores, greyed))
+
+    # Kept apart, because real grey wins: averaged together, 47 colour
+    # sightings of Minions swamped its 5 real grey ones and grey Minions
+    # still never matched.
+    sums = {"grey": {}, "colour": {}}
+    counts = {"grey": {}, "colour": {}}
+
+    def add(kind, name, v):
+        sums[kind][name] = sums[kind].get(name, 0) + v
+        counts[kind][name] = counts[kind].get(name, 0) + 1
+
+    for slot in range(4):
+        pending = []            # grey crops waiting for this slot to turn colour
+        for img, ids, scores, greyed in reads:
+            crop = _slot_crop(img, slot, layout)
+            if greyed[slot]:
+                pending.append(_shape_vec(crop))
+                continue
+            c, sc = ids[slot], scores[slot]
+            if c is not None and sc >= min_score:
+                name = BY_ID[c].name
+                add("colour", name, _shape_vec(crop))
+                for v in pending:
+                    add("grey", name, v)
+            # Anything else in the slot (the empty placeholder while a card
+            # is deploying, an unreadable frame) breaks the chain: the pending
+            # crops cannot be named safely.
+            pending = []
+
+    store = load_grey_templates()
+    for name in set(sums["grey"]) | set(sums["colour"]):
+        kind = "grey" if counts["grey"].get(name, 0) >= MIN_REAL_GREY else "colour"
+        v = sums[kind][name]
+        store[name] = (v / np.linalg.norm(v)).tolist()
+    TEMPLATE_DIR.mkdir(exist_ok=True)
+    (TEMPLATE_DIR / "hand_grey.json").write_text(json.dumps(store))
+    return {name: (counts["grey"].get(name, 0), counts["colour"].get(name, 0))
+            for name in sorted(set(sums["grey"]) | set(sums["colour"]))}
+
+
+def load_grey_templates():
+    p = TEMPLATE_DIR / "hand_grey.json"
+    return json.loads(p.read_text()) if p.exists() else {}
+
+
+def read_hand_detail(img, layout: Layout = LAYOUT, templates=None, grey=None):
+    """-> (ids, scores, greyed): per slot, the card id or None, the match
+    score, and whether the card is greyed out (unaffordable right now).
+
+    Greyed cards are read too, so the planner knows its whole hand and can
+    plan for a card BEFORE it becomes affordable -- not discover it then."""
     templates = load_templates() if templates is None else templates
+    grey = load_grey_templates() if grey is None else grey
     if not templates:
-        return [None] * 4, [0.0] * 4
+        return [None] * 4, [0.0] * 4, [False] * 4
     names = list(templates)
     mat = np.array([templates[n] for n in names], np.float32)
-    ids, scores = [], []
+    gnames = list(grey)
+    gmat = np.array([grey[n] for n in gnames], np.float32) if grey else None
+    ids, scores, greyed = [], [], []
     for slot in range(4):
-        sig = _signature(_slot_crop(img, slot, layout))
-        sims = mat @ sig                       # both unit-norm: cosine
+        crop = _slot_crop(img, slot, layout)
+        is_grey = _is_grey(crop)
+        greyed.append(is_grey)
+        if is_grey:
+            if gmat is None:
+                ids.append(None)
+                scores.append(0.0)
+                continue
+            sims = gmat @ _shape_vec(crop)
+            order = np.argsort(sims)[::-1]
+            best, margin = float(sims[order[0]]), float(sims[order[0]] - sims[order[1]])
+            ok = best >= GREY_MIN_SCORE and margin >= GREY_MIN_MARGIN
+            ids.append(BY_NAME[gnames[order[0]]].id if ok else None)
+            scores.append(best)
+            continue
+        sims = mat @ _signature(crop)          # both unit-norm: cosine
         best = int(np.argmax(sims))
         ids.append(BY_NAME[names[best]].id if sims[best] > 0.80 else None)
         scores.append(float(sims[best]))
+    return ids, scores, greyed
+
+
+def read_hand(img, layout: Layout = LAYOUT, templates=None):
+    """-> [card_id or None] x4, plus the match confidence for each slot."""
+    ids, scores, _ = read_hand_detail(img, layout, templates)
     return ids, scores
 
 
