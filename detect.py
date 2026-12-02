@@ -66,6 +66,10 @@ CLASS_OF = {
     "Goblins": "goblin", "Goblin Hut": "goblin-hut", "Goblin Cage": "goblin-cage",
 }
 CARD_OF = {v: BY_NAME[k].id for k, v in CLASS_OF.items()}
+# Our fine-tuned weights (train_detector.py) name classes after the cards
+# themselves, so accept both vocabularies: swapping weights must not silently
+# turn every detection into an unknown class.
+CARD_OF.update({k: BY_NAME[k].id for k in CLASS_OF})
 
 # Things the detector reports that are not units: UI furniture and the
 # deploy indicator. `clock` is the circle under a card that is landing --
@@ -112,7 +116,7 @@ def allowed_classes(deck=None):
     """Class names the opponent could possibly field. Arena 1 means our own
     12; widen this the moment the deck or the arena does."""
     cards = CARDS if deck is None else [c for c in CARDS if c.id in deck]
-    return {CLASS_OF[c.name] for c in cards}
+    return {CLASS_OF[c.name] for c in cards} | {c.name for c in cards}
 
 
 def detect(img, layout: Layout = LAYOUT, conf: float = CONF, deck=None,
