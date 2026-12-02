@@ -72,6 +72,8 @@ STUCK_LIMIT = 90.0     # seconds on an unknown screen before saving it and stopp
 TAP_COOLDOWN = 3.0     # between OK taps, while the button animates in
 BLIND_TILE = (9, 26)   # where a card we cannot yet name is played, see below
 BLIND_AT = 9.5         # ...and only when elixir would otherwise be wasted
+UNKNOWN_EVERY = 15.0   # seconds between saving crops of unnamed hand cards; at
+                       # 2s a two-match run saved 340 near-identical files
 
 
 def _frac(img, rect, pred) -> float:
@@ -154,6 +156,7 @@ class Recorder:
         self.log = open(self.dir / "log.jsonl", "a")
         self.n = 0
         self.last = -1e9
+        self.last_file = None
 
     def frame(self, img, now, **info):
         if now - self.last < 1.0 / RECORD_FPS:
@@ -163,6 +166,7 @@ class Recorder:
         self.cv2.imwrite(str(self.dir / f), self.cv2.cvtColor(img, self.cv2.COLOR_RGB2BGR),
                          [self.cv2.IMWRITE_JPEG_QUALITY, 90])
         self.n += 1
+        self.last_file = f
         self.event("frame", file=f, **info)
         return f
 
@@ -292,14 +296,18 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
 
                     found = detect_fn(img) if detect_fn else []
                     st, slots, p, blind = decide(img, t, enemy, levels, found)
-                    rec.frame(img, now, t=round(t, 2), screen=screen,
+                    # Readings are an EVENT, never throttled. They used to ride on
+                    # rec.frame, whose 4fps limit the plain frame saver nearly
+                    # always used up first: 12 of 999 match frames carried them.
+                    rec.frame(img, now, t=round(t, 2), screen=screen)
+                    rec.event("reading", t=round(t, 2), frame=rec.last_file,
                               hand=[BY_ID[c].name if c is not None else None for c in slots],
                               elixir=round(st.own_elixir, 2),
                               own_towers=[round(x, 3) for x in st.own_towers],
                               enemy_towers=[round(x, 3) for x in st.enemy_towers],
                               units=[[BY_ID[u.card_id].name, u.team, round(u.x, 2),
                                       round(u.y, 2)] for u in found])
-                    if None in slots and now - last_unknown > 2.0:
+                    if None in slots and now - last_unknown > UNKNOWN_EVERY:
                         for i, c in enumerate(slots):
                             if c is None:
                                 rec.unknown(img, i, t)

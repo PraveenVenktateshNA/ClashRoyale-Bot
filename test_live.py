@@ -229,6 +229,9 @@ def test_run_plays_back_to_back_matches(tmp_path, monkeypatch):
     assert [p for p, *_ in taps] == ["home", "result", "home", "result"], \
         "only ever taps Battle on home and OK on the result screen"
     assert plays, "it played cards during the matches"
+    readings = [r for r in log if r["kind"] == "reading"]
+    assert len(readings) >= len(plays) and all(r["frame"] for r in readings), \
+        "every decision logs what it read, tied to a saved frame"
     assert script["phase"] == "home", "stopped on home after the 2nd match"
 
 
@@ -263,3 +266,11 @@ def test_run_stops_on_a_screen_it_does_not_know(tmp_path, monkeypatch):
     assert taps == []
     assert list(d.glob("stuck_*.png")), "the unknown screen is saved to teach it"
     assert clock.t < live.STUCK_LIMIT + 5
+
+
+def test_every_deck_card_has_a_hand_template():
+    """Without one, the planner cannot see the card at all: Giant sat unplayed
+    in slot 3 for most of the first two matches."""
+    import perceive
+    from cards import BY_ID
+    assert {BY_ID[c].name for c in DECK} <= set(perceive.load_templates())
