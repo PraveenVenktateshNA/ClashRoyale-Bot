@@ -200,9 +200,11 @@ def _duration(path) -> float:
         return 0.0
 
 
-def cut_matches(session_dir, keep_full=True):
+def cut_matches(session_dir, keep_full=True, offset=0.0):
     """One video per match, cut from the run's recording by the start and end
-    times logged in log.jsonl. Stream-copied, so it is instant and lossless;
+    times logged in log.jsonl, minus `offset` (see `video_offset`, for runs
+    logged before the stream timed from its first frame). Stream-copied, so
+    it is instant and lossless;
     cuts snap to the nearest keyframe, which PRE_ROLL/POST_ROLL absorb.
 
     The full-run recording (menus and matchmaking included) is kept by
@@ -220,9 +222,10 @@ def cut_matches(session_dir, keep_full=True):
             ok = False          # unfinished match or stream respawned mid-match
             continue
         out = d / f"match_{n:02d}.mkv"
-        t0 = max(0.0, a["video_s"] - PRE_ROLL)
+        t0 = max(0.0, a["video_s"] - offset - PRE_ROLL)
+        t1 = b["video_s"] - offset + POST_ROLL
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t0:.2f}",
-                        "-to", f"{b['video_s'] + POST_ROLL:.2f}", "-i", str(src),
+                        "-to", f"{t1:.2f}", "-i", str(src),
                         "-c", "copy", str(out)], check=False)
         if out.exists() and _duration(out) > 1.0:
             clips.append(out)
@@ -232,6 +235,20 @@ def cut_matches(session_dir, keep_full=True):
         for f in {d / r["video"] for r in starts.values()}:
             f.unlink(missing_ok=True)
     return clips
+
+
+def video_offset(session_dir) -> float:
+    """Seconds by which an OLD run's logged video offsets run late: the time
+    from spawning the stream to its first frame, recoverable from the log as
+    the first frame event against the timeline implied by match_start. Zero
+    for runs recorded after stream.py began timing from the first frame."""
+    rows = [json.loads(l) for l in open(pathlib.Path(session_dir) / "log.jsonl")]
+    starts = [r for r in rows if r["kind"] == "match_start" and "video_s" in r]
+    frames = [r for r in rows if r["kind"] == "frame"]
+    if not starts or not frames:
+        return 0.0
+    spawn = sum(r["wall"] - r["video_s"] for r in starts) / len(starts)
+    return max(0.0, frames[0]["wall"] - spawn)
 
 
 def phone_shape():

@@ -274,3 +274,37 @@ def test_stop_group_takes_the_children_with_it():
     except ProcessLookupError:
         alive = False
     assert not alive, "the child outlived its parent"
+
+
+def test_stream_clock_starts_at_the_first_frame_not_the_spawn(monkeypatch):
+    """The recording's timeline starts at its first frame. scrcpy takes ~11s
+    to deliver one; timing from the spawn put every match clip 11s late."""
+    import io, time, stream
+    s = stream.Stream(size=(4, 2), restart=False)
+    frame = bytes(4 * 2 * 3)
+
+    class SlowPipe:
+        def __init__(self):
+            self.n = 0
+        def read(self, k):
+            self.n += 1
+            if self.n == 1:
+                time.sleep(0.3)          # the phone taking its time
+            return frame if self.n <= 3 else b""
+
+    class Proc:
+        stdout = SlowPipe()
+        def poll(self):
+            return None
+
+    def fake_spawn():
+        s._procs = []
+        s.started = None
+        s.spawned_at = time.perf_counter()
+        return Proc()
+
+    monkeypatch.setattr(s, "_spawn", fake_spawn)
+    s.start()
+    s.wait_first(timeout=5)
+    s._thread.join(timeout=5)
+    assert s.started - s.spawned_at >= 0.25, "clock must wait for the first frame"
