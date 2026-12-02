@@ -26,6 +26,7 @@ What it does not do yet, named so nobody mistakes it for done:
 
 import json
 import pathlib
+import subprocess
 import time
 
 import capture
@@ -53,6 +54,8 @@ DECIDE_EVERY = 0.25    # seconds between decisions when nothing was played
 AFTER_DEPLOY = 0.8     # let the hand and elixir bar catch up before deciding
 RECORD_FPS = 4.0
 BATTLE_COOLDOWN = 6.0  # never press Battle twice while the game is loading
+END_GRACE = 4.0        # seconds of non-match frames before a match counts as over;
+                       # one flickering frame ended match 1 after 6s, 2026-12-02
 BLIND_TILE = (9, 26)   # where a card we cannot yet name is played, see below
 BLIND_AT = 9.5         # ...and only when elixir would otherwise be wasted
 
@@ -153,6 +156,53 @@ class Recorder:
         self.log.close()
 
 
+PRE_ROLL, POST_ROLL = 3.0, 6.0   # seconds kept either side of a match
+
+
+def _duration(path) -> float:
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                          "format=duration", "-of", "csv=p=0", str(path)],
+                         capture_output=True, text=True)
+    try:
+        return float(out.stdout.strip())
+    except ValueError:
+        return 0.0
+
+
+def cut_matches(session_dir, keep_full=False):
+    """One video per match, cut from the run's recording by the start and end
+    times logged in log.jsonl. Stream-copied, so it is instant and lossless;
+    cuts snap to the nearest keyframe, which PRE_ROLL/POST_ROLL absorb.
+
+    The full-run recording is mostly menus and matchmaking, and this Mac is
+    short of disk, so once every clip is written AND has a real duration the
+    full recording is removed. Any failure keeps it."""
+    d = pathlib.Path(session_dir)
+    rows = [json.loads(l) for l in open(d / "log.jsonl")]
+    starts = {r["n"]: r for r in rows if r["kind"] == "match_start" and "video_s" in r}
+    ends = {r["n"]: r for r in rows if r["kind"] == "match_end" and "video_s" in r}
+    clips, ok = [], True
+    for n, a in sorted(starts.items()):
+        b = ends.get(n)
+        src = d / a["video"]
+        if b is None or b["video"] != a["video"] or not src.exists():
+            ok = False          # unfinished match or stream respawned mid-match
+            continue
+        out = d / f"match_{n:02d}.mkv"
+        t0 = max(0.0, a["video_s"] - PRE_ROLL)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t0:.2f}",
+                        "-to", f"{b['video_s'] + POST_ROLL:.2f}", "-i", str(src),
+                        "-c", "copy", str(out)], check=False)
+        if out.exists() and _duration(out) > 1.0:
+            clips.append(out)
+        else:
+            ok = False
+    if clips and ok and not keep_full:
+        for f in {d / r["video"] for r in starts.values()}:
+            f.unlink(missing_ok=True)
+    return clips
+
+
 def phone_shape():
     """(h, w) of the real screen: taps go in phone pixels, not stream pixels."""
     out = capture._run(["shell", "wm", "size"]).decode()
@@ -180,9 +230,11 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
     t0 = enemy = None
     last_battle = last_decide = last_deploy = last_unknown = -1e9
     last_tick = None
+    last_match_seen = -1e9
     start = time.perf_counter()
 
-    with Stream() as s:
+    video = rec.dir / "video.mkv"
+    with Stream(record=video) as s:
         s.wait_first(timeout=40)
         while True:
             now = time.perf_counter()
@@ -192,9 +244,11 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
             screen = classify(img)
 
             if screen == "match":
+                last_match_seen = now
                 if not in_match:
                     in_match, t0, enemy, last_tick = True, now, OpponentModel(), now
-                    rec.event("match_start", n=played + 1)
+                    rec.event("match_start", n=played + 1,
+                              video=str(s.parts[-1].name), video_s=round(now - s.started, 2))
                     say(f"\n== match {played + 1} started")
                 t = now - t0
                 # The opponent's elixir regenerates on the known clock even
@@ -248,6 +302,11 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                         last_deploy = time.perf_counter()
                 continue
 
+            if in_match and now - last_match_seen < END_GRACE:
+                rec.frame(img, now, t=round(now - t0, 2), screen=screen)
+                time.sleep(0.02)
+                continue
+
             if in_match:
                 # A match frame was followed by something else: the match is
                 # over. The result screen has never been seen on this phone,
@@ -256,7 +315,8 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                 played += 1
                 time.sleep(3.0)
                 rec.still(s.latest(), f"after_match_{played}.png")
-                rec.event("match_end", n=played)
+                rec.event("match_end", n=played, video=str(s.parts[-1].name),
+                          video_s=round(time.perf_counter() - s.started, 2))
                 say(f"== match {played} ended; result screen saved to "
                     f"{rec.dir}/after_match_{played}.png")
                 break   # until the result screen is calibrated, see docstring
@@ -272,6 +332,9 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
             time.sleep(0.05)
 
     rec.close()
+    clips = cut_matches(rec.dir)
+    for c in clips:
+        say(f"match video: {c}")
     say(f"\nsaved {rec.n} frames to {rec.dir}")
     return rec.dir
 

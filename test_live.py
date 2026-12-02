@@ -75,3 +75,46 @@ def test_decide_plays_an_unnamed_card_rather_than_waste_elixir():
         perceive.load_templates = real
     assert slots == [None] * 4 and p is None
     assert blind == 0, "full elixir and an unnamed card: play it"
+
+
+# ------------------------------------------------------------ match videos
+
+def _fake_session(tmp_path, matches, length=30):
+    import json, subprocess
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                    f"testsrc=size=270x600:rate=30:duration={length}",
+                    "-c:v", "libx264", "-g", "30", str(tmp_path / "video.mkv")],
+                   check=True)
+    with open(tmp_path / "log.jsonl", "w") as f:
+        for n, a, b in matches:
+            f.write(json.dumps({"kind": "match_start", "n": n,
+                                "video": "video.mkv", "video_s": a}) + "\n")
+            if b is not None:
+                f.write(json.dumps({"kind": "match_end", "n": n,
+                                    "video": "video.mkv", "video_s": b}) + "\n")
+    return tmp_path
+
+
+def test_each_match_gets_its_own_video(tmp_path):
+    d = _fake_session(tmp_path, [(1, 10.0, 20.0)])
+    clips = live.cut_matches(d)
+    assert [c.name for c in clips] == ["match_01.mkv"]
+    want = 10.0 + live.PRE_ROLL + live.POST_ROLL
+    assert live._duration(clips[0]) == pytest.approx(want, abs=1.5)
+    assert not (d / "video.mkv").exists(), "full run removed once clips are good"
+
+
+def test_full_recording_kept_if_a_match_never_ended(tmp_path):
+    """A crash mid-match leaves no end time; nothing may be thrown away."""
+    d = _fake_session(tmp_path, [(1, 5.0, 12.0), (2, 18.0, None)])
+    clips = live.cut_matches(d)
+    assert [c.name for c in clips] == ["match_01.mkv"]
+    assert (d / "video.mkv").exists()
+
+
+def test_stream_records_parts_rather_than_overwriting():
+    import stream
+    s = stream.Stream(record="/nonexistent/video.mkv")
+    first, second = s._record_args()[-1], s._record_args()[-1]
+    assert first.endswith("video.mkv") and second.endswith("video_part2.mkv")
+    assert stream.Stream()._record_args() == []

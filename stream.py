@@ -72,6 +72,7 @@ board that is seconds out of date.
 """
 
 import os
+import pathlib
 import re
 import shutil
 import signal
@@ -131,7 +132,7 @@ class Stream:
 
     def __init__(self, size=DEFAULT_OUT_SIZE, max_size=DEFAULT_MAX_SIZE,
                  bitrate=DEFAULT_BITRATE, restart=True,
-                 scrcpy="scrcpy", ffmpeg="ffmpeg"):
+                 scrcpy="scrcpy", ffmpeg="ffmpeg", record=None):
         self.w, self.h = size
         self.max_size = max_size
         self.bitrate = bitrate
@@ -142,9 +143,16 @@ class Stream:
         self._count = 0
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        self._closing = threading.Event()
         self._thread = None
         self._procs = []
         self._fifo_dir = None
+        # Optional: also write the phone's own H.264 to disk, stream-copied,
+        # so a full-quality video costs no re-encode. A respawn starts a new
+        # part rather than overwriting the last.
+        self.record = None if record is None else pathlib.Path(record)
+        self.parts = []
+        self.started = None      # perf_counter of the current part's spawn
 
     # ------------------------------------------------------------ plumbing
 
@@ -188,11 +196,25 @@ class Stream:
             [self.ffmpeg, "-loglevel", "error", "-fflags", "nobuffer",
              "-flags", "low_delay", "-i", fifo,
              "-vf", f"scale={self.w}:{self.h}",
-             "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+             "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
+            + self._record_args(),
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             start_new_session=True)
+        self.started = time.perf_counter()
         self._procs = [rec, dec]
         return dec
+
+    def _record_args(self):
+        """ffmpeg's second output: the untouched video stream into Matroska.
+        Matroska survives being cut off mid-write, which a crash or Ctrl-C
+        does; MP4 would lose its index and be unplayable."""
+        if self.record is None:
+            return []
+        n = len(self.parts)
+        path = self.record if n == 0 else \
+            self.record.with_name(f"{self.record.stem}_part{n + 1}{self.record.suffix}")
+        self.parts.append(path)
+        return ["-map", "0:v", "-c:v", "copy", "-f", "matroska", "-y", str(path)]
 
     def _reader(self):
         nbytes = self.w * self.h * 3
@@ -210,7 +232,7 @@ class Stream:
                     self._frame, self._stamp = img, time.perf_counter()
                     self._count += 1
             self._kill()
-            if not self.restart:
+            if not self.restart or self._closing.is_set():
                 break
 
     def _kill(self):
@@ -235,10 +257,23 @@ class Stream:
         return self
 
     def stop(self):
-        self._stop.set()
-        self._kill()
+        """Shut down so the recording is a finished file, not a truncated one.
+
+        Stop scrcpy first and let the reader keep draining ffmpeg's frames
+        until ffmpeg sees end-of-input, closes the recording properly and
+        exits. Stopping the reader first left ffmpeg blocked writing frames
+        nobody read, so it was force-killed with the file's index unwritten:
+        "File ended prematurely", and cuts landed 2s off. Measured on the
+        first recorded dry run, 2026-12-02."""
+        self._closing.set()
+        if self._procs:
+            stop_group(self._procs[0])          # scrcpy: end of input
         if self._thread is not None:
-            self._thread.join(timeout=5)
+            self._thread.join(timeout=6)        # reader drains to EOF
+        self._stop.set()
+        self._kill()                            # anything still alive
+        if self._thread is not None:
+            self._thread.join(timeout=2)
             self._thread = None
 
     def latest(self):
