@@ -74,6 +74,7 @@ board that is seconds out of date.
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -86,6 +87,34 @@ import numpy as np
 DEFAULT_MAX_SIZE = 1280
 DEFAULT_OUT_SIZE = (540, 1206)   # what WE decode to; ffmpeg scales to it
 DEFAULT_BITRATE = "8M"
+
+
+def stop_group(p, grace: float = 2.0):
+    """Stop a process AND everything it spawned.
+
+    scrcpy runs its server through a child `adb shell`. SIGKILL gives scrcpy
+    no chance to stop that child, so it was orphaned and kept the phone's
+    server running after every session -- found by checking for leftovers
+    after a dry run, 2026-12-02. So: SIGTERM first, letting scrcpy shut its
+    server down itself, then SIGKILL the whole process group (each process is
+    started in its own session for exactly this) for anything still alive."""
+    if p.poll() is None:
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
+        try:
+            p.wait(timeout=grace)
+        except subprocess.TimeoutExpired:
+            pass
+    try:
+        os.killpg(p.pid, signal.SIGKILL)       # stragglers in the group
+    except (ProcessLookupError, PermissionError):
+        pass
+    try:
+        p.wait(timeout=grace)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 class StreamError(RuntimeError):
@@ -153,13 +182,15 @@ class Stream:
             [self.scrcpy, "--no-window", "--no-audio", "--no-control",
              f"--max-size={self.max_size}", f"--video-bit-rate={self.bitrate}",
              "--record-format=mkv", f"--record={fifo}"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True)
         dec = subprocess.Popen(
             [self.ffmpeg, "-loglevel", "error", "-fflags", "nobuffer",
              "-flags", "low_delay", "-i", fifo,
              "-vf", f"scale={self.w}:{self.h}",
              "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            start_new_session=True)
         self._procs = [rec, dec]
         return dec
 
@@ -184,11 +215,7 @@ class Stream:
 
     def _kill(self):
         for p in self._procs:
-            try:
-                p.kill()
-                p.wait(timeout=2)
-            except Exception:
-                pass
+            stop_group(p)
         self._procs = []
         if self._fifo_dir:
             shutil.rmtree(self._fifo_dir, ignore_errors=True)

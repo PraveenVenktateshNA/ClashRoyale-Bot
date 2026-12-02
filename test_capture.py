@@ -257,3 +257,20 @@ def test_stream_decodes_to_the_size_we_ask_for():
     s = stream.Stream(size=(540, 1206), max_size=1280)
     assert (s.w, s.h) == (540, 1206)
     assert s.max_size == 1280
+
+
+def test_stop_group_takes_the_children_with_it():
+    """scrcpy's `adb shell` child survived SIGKILL of scrcpy and kept the
+    phone's server running. Stopping must reach the whole group."""
+    import os, subprocess, stream
+    p = subprocess.Popen(["sh", "-c", "sleep 300 & echo $!; wait"],
+                         stdout=subprocess.PIPE, start_new_session=True)
+    child = int(p.stdout.readline())
+    stream.stop_group(p, grace=1.0)
+    assert p.poll() is not None
+    try:
+        os.kill(child, 0)
+        alive = True
+    except ProcessLookupError:
+        alive = False
+    assert not alive, "the child outlived its parent"
