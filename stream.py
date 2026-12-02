@@ -88,6 +88,9 @@ import numpy as np
 DEFAULT_MAX_SIZE = 1280
 DEFAULT_OUT_SIZE = (540, 1206)   # what WE decode to; ffmpeg scales to it
 DEFAULT_BITRATE = "8M"
+# The OnePlus 11 refreshes at up to 120Hz. 60 is twice the 30fps floor the
+# user asked for, and the cap keeps a busy match from doubling file size.
+DEFAULT_MAX_FPS = 60
 
 
 def stop_group(p, grace: float = 2.0):
@@ -132,10 +135,12 @@ class Stream:
 
     def __init__(self, size=DEFAULT_OUT_SIZE, max_size=DEFAULT_MAX_SIZE,
                  bitrate=DEFAULT_BITRATE, restart=True,
-                 scrcpy="scrcpy", ffmpeg="ffmpeg", record=None):
+                 scrcpy="scrcpy", ffmpeg="ffmpeg", record=None,
+                 max_fps=DEFAULT_MAX_FPS):
         self.w, self.h = size
         self.max_size = max_size
         self.bitrate = bitrate
+        self.max_fps = max_fps
         self.restart = restart
         self.scrcpy, self.ffmpeg = scrcpy, ffmpeg
         self._frame = None
@@ -189,6 +194,7 @@ class Stream:
         rec = subprocess.Popen(
             [self.scrcpy, "--no-window", "--no-audio", "--no-control",
              f"--max-size={self.max_size}", f"--video-bit-rate={self.bitrate}",
+             f"--max-fps={self.max_fps}",
              "--record-format=mkv", f"--record={fifo}"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             start_new_session=True)
