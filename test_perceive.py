@@ -178,3 +178,36 @@ def test_perceive_carries_the_opponent_model_across_frames(frame):
     st = perceive.perceive(frame, t=10.0, enemy=opp)
     assert st.enemy is opp, "the opponent model is accumulated, not re-read"
     assert st.enemy.cards_seen == [BY_NAME["Giant"].id]
+
+
+# ------------------------------------------------------- greyed-out cards
+
+def _fix(name):
+    import cv2, pathlib
+    p = pathlib.Path(__file__).parent / "fixtures" / name
+    return cv2.cvtColor(cv2.imread(str(p)), cv2.COLOR_BGR2RGB)
+
+
+def _names(ids):
+    from cards import BY_ID
+    return [BY_ID[i].name if i is not None else None for i in ids]
+
+
+def test_greyed_cards_are_read_so_the_planner_knows_its_whole_hand():
+    """Unaffordable cards are drawn grey. Read them anyway: the planner should
+    know Giant is coming before it can pay for it, not discover it then.
+    Hands read by eye off real frames from the bot's second match."""
+    ids, _, grey = perceive.read_hand_detail(_fix("greyhand_b_540x1206.png"))
+    assert _names(ids) == ["Knight", "Fireball", "Giant", "Mini P.E.K.K.A"]
+    assert grey == [False, True, True, True]
+
+
+def test_the_empty_deploying_slot_is_not_a_grey_card():
+    ids, _, grey = perceive.read_hand_detail(_fix("greyhand_a_540x1206.png"))
+    assert _names(ids) == ["Fireball", None, "Giant", "Arrows"]
+    assert grey == [True, False, True, False]
+
+
+def test_without_grey_templates_greyed_cards_are_unknown_not_guessed():
+    ids, _, grey = perceive.read_hand_detail(_fix("greyhand_b_540x1206.png"), grey={})
+    assert _names(ids)[0] == "Knight" and _names(ids)[1:] == [None] * 3

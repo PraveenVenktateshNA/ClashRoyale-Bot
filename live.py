@@ -131,7 +131,7 @@ def decide(img, t: float, enemy: OpponentModel, own_levels, units=None):
     full elixir, holding it would waste elixir, so `blind_slot` says which
     unnamed card to play at BLIND_TILE instead. Its crop is saved, it gets
     named afterwards, and the play still becomes a label."""
-    slots, _ = perceive.read_hand(img)
+    slots, _, greyed = perceive.read_hand_detail(img)
     st = perceive.perceive(img, planning_time(t), own_levels=own_levels,
                            king_level=KING_LEVEL, enemy=enemy)
     st.units = list(units or [])
@@ -140,6 +140,7 @@ def decide(img, t: float, enemy: OpponentModel, own_levels, units=None):
     if (p is None or p.action == NOOP) and st.own_elixir >= BLIND_AT \
             and None in slots:
         blind = slots.index(None)
+    st.greyed = greyed
     return st, slots, p, blind
 
 
@@ -302,6 +303,7 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                     rec.frame(img, now, t=round(t, 2), screen=screen)
                     rec.event("reading", t=round(t, 2), frame=rec.last_file,
                               hand=[BY_ID[c].name if c is not None else None for c in slots],
+                              greyed=st.greyed,
                               elixir=round(st.own_elixir, 2),
                               own_towers=[round(x, 3) for x in st.own_towers],
                               enemy_towers=[round(x, 3) for x in st.enemy_towers],
