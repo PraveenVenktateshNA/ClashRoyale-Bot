@@ -29,6 +29,27 @@ def test_classify_real_frames(size):
     assert live.classify(load("home_1080x2412.png", size)) == "home"
 
 
+def test_classify_the_result_screen():
+    assert live.classify(load("result_540x1206.png")) == "result"
+
+
+def test_result_needs_the_banners_not_just_blue_where_ok_sits():
+    """OK's spot is the top of the blue card tray during a match. Judging the
+    result screen by the button alone ends matches early and taps slot 1."""
+    img = load("match_1080x2412.png", STREAM).copy()
+    h, w = img.shape[:2]
+    img[int(0.93 * h):, :] = 0          # hide the elixir drop: not a match
+    assert live.classify(img) != "result"
+
+
+def test_ok_tap_lands_on_the_button():
+    """The centre pixel is the white lettering; the area around it is button."""
+    img = load("result_540x1206.png")
+    x, y = live.OK_TAP
+    button = lambda r, g, b: (b > 200) & (r < 140) & (g > 130)
+    assert live._frac(img, (x - 0.03, x + 0.03, y - 0.004, y + 0.004), button) > 0.5
+
+
 def test_classify_unknown_screens_are_other():
     assert live.classify(np.zeros((1206, 540, 3), np.uint8)) == "other"
     assert live.classify(np.full((1206, 540, 3), 255, np.uint8)) == "other"
@@ -124,3 +145,121 @@ def test_stream_records_parts_rather_than_overwriting():
     first, second = s._record_args()[-1], s._record_args()[-1]
     assert first.endswith("video.mkv") and second.endswith("video_part2.mkv")
     assert stream.Stream()._record_args() == []
+
+
+# ------------------------------------------- the whole loop, without a phone
+
+class _Clock:
+    """Virtual time for run(): sleeps and frame grabs advance it, so a
+    two-match session replays in a second of real time."""
+    def __init__(self):
+        self.t = 0.0
+    def perf_counter(self):
+        return self.t
+    def sleep(self, s):
+        self.t += s
+    def time(self):
+        return 1.8e9 + self.t
+    def strftime(self, fmt):
+        import time
+        return time.strftime(fmt)
+
+
+def test_run_plays_back_to_back_matches(tmp_path, monkeypatch):
+    import stream, capture
+    clock = _Clock()
+    home = load("home_1080x2412.png", STREAM)
+    match = load("match_1080x2412.png", STREAM)
+    result = cv2.resize(load("result_540x1206.png"), STREAM)
+    blank = np.zeros_like(match)
+    taps, plays = [], []
+    script = {"phase": "home", "since": 0.0}
+
+    def screen_now():
+        """home -(Battle)-> 8s matchmaking -> 20s match -> 3s crowns ->
+        result -(OK)-> 2s -> home. Taps drive the transitions, like the game."""
+        t, ph = clock.t, script["phase"]
+        dt = t - script["since"]
+        nxt = {"queue": (8, "match"), "match": (20, "crowns"),
+               "crowns": (3, "result"), "leaving": (2, "home")}
+        if ph in nxt and dt > nxt[ph][0]:
+            script.update(phase=nxt[ph][1], since=t)
+        return {"home": home, "queue": blank, "match": match, "crowns": blank,
+                "result": result, "leaving": blank}[script["phase"]]
+
+    def tap(x, y):
+        taps.append((script["phase"], x, y))
+        if script["phase"] == "home":
+            script.update(phase="queue", since=clock.t)
+        elif script["phase"] == "result":
+            script.update(phase="leaving", since=clock.t)
+
+    class FakeStream:
+        def __init__(self, record=None, **kw):
+            self.parts, self.started = [pathlib.Path(record)], 0.0
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            pass
+        def wait_first(self, timeout=0):
+            return 0.0
+        def latest(self):
+            clock.t += 0.05
+            return screen_now()
+
+    monkeypatch.setattr(live, "time", clock)
+    monkeypatch.setattr(stream, "Stream", FakeStream)
+    monkeypatch.setattr(capture, "require_device", lambda: "fake")
+    monkeypatch.setattr(capture, "tap", tap)
+    monkeypatch.setattr(capture, "act", lambda a, s, sh: plays.append(a))
+    monkeypatch.setattr(capture, "deploy", lambda *a, **k: plays.append(a))
+    monkeypatch.setattr(live, "phone_shape", lambda: (2412, 1080))
+    monkeypatch.setattr(live, "SESSIONS", tmp_path)
+    monkeypatch.setattr(live.Recorder.__init__, "__defaults__", (tmp_path, None))
+
+    d = live.run(matches=2, units=False, seconds=300, verbose=False)
+    import json
+    log = [json.loads(l) for l in open(d / "log.jsonl")]
+    kinds = [r["kind"] for r in log if r["kind"] != "frame"]
+    ends = [r for r in log if r["kind"] == "match_end"]
+
+    assert [r["how"] for r in ends] == ["result screen", "result screen"]
+    assert kinds.count("battle_pressed") == 2, "Battle once per match, no more"
+    assert kinds.count("ok_pressed") == 2
+    assert [p for p, *_ in taps] == ["home", "result", "home", "result"], \
+        "only ever taps Battle on home and OK on the result screen"
+    assert plays, "it played cards during the matches"
+    assert script["phase"] == "home", "stopped on home after the 2nd match"
+
+
+def test_run_stops_on_a_screen_it_does_not_know(tmp_path, monkeypatch):
+    """A chest, an offer, a popup: wait, never tap blind, then save and stop."""
+    import stream, capture
+    clock = _Clock()
+    blank = np.zeros((1206, 540, 3), np.uint8)
+    taps = []
+
+    class FakeStream:
+        def __init__(self, record=None, **kw):
+            self.parts, self.started = [pathlib.Path(record)], 0.0
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            pass
+        def wait_first(self, timeout=0):
+            return 0.0
+        def latest(self):
+            clock.t += 0.05
+            return blank
+
+    monkeypatch.setattr(live, "time", clock)
+    monkeypatch.setattr(stream, "Stream", FakeStream)
+    monkeypatch.setattr(capture, "require_device", lambda: "fake")
+    monkeypatch.setattr(capture, "tap", lambda x, y: taps.append((x, y)))
+    monkeypatch.setattr(live, "phone_shape", lambda: (2412, 1080))
+    monkeypatch.setattr(live.Recorder.__init__, "__defaults__", (tmp_path, None))
+
+    d = live.run(matches=0, units=False, seconds=600, verbose=False)
+    assert taps == []
+    assert list(d.glob("stuck_*.png")), "the unknown screen is saved to teach it"
+    assert clock.t < live.STUCK_LIMIT + 5
