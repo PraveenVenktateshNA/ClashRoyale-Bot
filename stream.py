@@ -157,7 +157,12 @@ class Stream:
         # part rather than overwriting the last.
         self.record = None if record is None else pathlib.Path(record)
         self.parts = []
-        self.started = None      # perf_counter of the current part's spawn
+        # perf_counter of the current part's FIRST FRAME, which is where the
+        # recording's timeline starts. Timing from the spawn instead put every
+        # logged video offset 11.0s late -- scrcpy takes ~11s to deliver its
+        # first frame -- so each match clip missed its first 11s and ran 11s
+        # into the next screen. Measured on three matches, 2026-12-03.
+        self.started = None
 
     # ------------------------------------------------------------ plumbing
 
@@ -206,7 +211,7 @@ class Stream:
             + self._record_args(),
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             start_new_session=True)
-        self.started = time.perf_counter()
+        self.started = None
         self._procs = [rec, dec]
         return dec
 
@@ -234,6 +239,8 @@ class Stream:
                 if len(buf) < nbytes:
                     break                      # pipeline ended or died
                 img = np.frombuffer(buf, np.uint8).reshape(self.h, self.w, 3)
+                if self.started is None:
+                    self.started = time.perf_counter()
                 with self._lock:
                     self._frame, self._stamp = img, time.perf_counter()
                     self._count += 1
