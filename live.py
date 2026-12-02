@@ -2,6 +2,7 @@ r"""The bot plays: stream -> perceive -> plan -> tap, and the menus around it.
 
     python live.py --dry-run          # watch and think, never touch the phone
     python live.py --matches 1        # press Battle, play one match, stop
+    python live.py --matches 0        # nonstop, until Ctrl-C
 
 Every module this drives was built and measured on its own; this file only
 connects them. The budget it has to fit, measured piece by piece:
@@ -19,9 +20,9 @@ What it does not do yet, named so nobody mistakes it for done:
   * it does not see enemy PLAYS, only enemy units; the opponent model ticks
     elixir but never subtracts, so it assumes the opponent can always answer;
   * ownership comes from `detect.team_by_half`, wrong once a unit crosses;
-  * the end-of-match screen is not recognised yet -- it has never been seen
-    on this phone. After a match the bot saves that screen and stops, so the
-    first one can be calibrated rather than guessed at.
+  * screens it does not know (chests, offers, popups) are waited out, never
+    tapped; after STUCK_LIMIT it saves the screen and stops, so it can be
+    taught. Only Battle and the result screen's OK are ever pressed.
 """
 
 import json
@@ -47,6 +48,18 @@ SESSIONS = pathlib.Path(__file__).parent / "sessions"
 ELIXIR_DROP = (0.205, 0.265, 0.960, 0.995)   # pink drop left of the elixir bar
 BATTLE_RECT = (0.36, 0.65, 0.80, 0.85)       # the yellow Battle button
 BATTLE_TAP = (0.515, 0.823)                  # its measured centre
+# The result screen: two name banners across the arena, the opponent's red
+# and ours blue. MEASURED on the first real result screen (2026-12-02): 0.58
+# red / 0.66 blue, against at most 0.04 / 0.06 over every other frame saved
+# that day (213 home, match and loading frames, plus the fixtures).
+#
+# The OK button alone was NOT enough: its spot reads 0.71 "OK blue" in a
+# match too, because that is the top edge of the blue card tray -- and a
+# tap there selects hand slot 1. So the button is only where we tap.
+RED_BANNER = (0.30, 0.70, 0.345, 0.380)
+BLUE_BANNER = (0.30, 0.70, 0.575, 0.610)
+BANNER = 0.30
+OK_TAP = (0.501, 0.849)          # measured centre, blue (80, 172, 254)
 MATCH_PINK = 0.25
 HOME_YELLOW = 0.35
 
@@ -54,8 +67,9 @@ DECIDE_EVERY = 0.25    # seconds between decisions when nothing was played
 AFTER_DEPLOY = 0.8     # let the hand and elixir bar catch up before deciding
 RECORD_FPS = 4.0
 BATTLE_COOLDOWN = 6.0  # never press Battle twice while the game is loading
-END_GRACE = 4.0        # seconds of non-match frames before a match counts as over;
-                       # one flickering frame ended match 1 after 6s, 2026-12-02
+END_FALLBACK = 30.0    # no match frames this long and no result screen: over anyway
+STUCK_LIMIT = 90.0     # seconds on an unknown screen before saving it and stopping
+TAP_COOLDOWN = 3.0     # between OK taps, while the button animates in
 BLIND_TILE = (9, 26)   # where a card we cannot yet name is played, see below
 BLIND_AT = 9.5         # ...and only when elixir would otherwise be wasted
 
@@ -75,10 +89,22 @@ def _yellow(r, g, b):
     return (r > 200) & (g > 140) & (g < 215) & (b < 100)
 
 
+def _red(r, g, b):
+    return (r > 150) & (g < 70) & (b < 110)
+
+
+def _blue(r, g, b):
+    return (b > 150) & (r < 90) & (g > 60) & (g < 170)
+
+
 def classify(img) -> str:
-    """-> "match", "home" or "other" (loading, matchmaking, results, popups)."""
+    """-> "match", "result", "home" or "other" (loading, matchmaking, popups).
+    Order matters only in principle: no measured frame trips two tests."""
     if _frac(img, ELIXIR_DROP, _pink) > MATCH_PINK:
         return "match"
+    if _frac(img, RED_BANNER, _red) > BANNER and \
+            _frac(img, BLUE_BANNER, _blue) > BANNER:
+        return "result"
     if _frac(img, BATTLE_RECT, _yellow) > HOME_YELLOW:
         return "home"
     return "other"
@@ -230,106 +256,139 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
     t0 = enemy = None
     last_battle = last_decide = last_deploy = last_unknown = -1e9
     last_tick = None
-    last_match_seen = -1e9
+    last_match_seen = last_ok = -1e9
+    other_since = None
     start = time.perf_counter()
 
     video = rec.dir / "video.mkv"
     with Stream(record=video) as s:
         s.wait_first(timeout=40)
-        while True:
-            now = time.perf_counter()
-            if seconds is not None and now - start > seconds:
-                break
-            img = s.latest()
-            screen = classify(img)
+        try:
+            while True:
+                now = time.perf_counter()
+                if seconds is not None and now - start > seconds:
+                    break
+                img = s.latest()
+                screen = classify(img)
 
-            if screen == "match":
-                last_match_seen = now
-                if not in_match:
-                    in_match, t0, enemy, last_tick = True, now, OpponentModel(), now
-                    rec.event("match_start", n=played + 1,
-                              video=str(s.parts[-1].name), video_s=round(now - s.started, 2))
-                    say(f"\n== match {played + 1} started")
-                t = now - t0
-                # The opponent's elixir regenerates on the known clock even
-                # though we cannot yet see what they spend it on.
-                enemy.tick(now - last_tick, elixir_rate(t))
-                last_tick = now
+                if screen == "match":
+                    last_match_seen = now
+                    if not in_match:
+                        in_match, t0, enemy, last_tick = True, now, OpponentModel(), now
+                        rec.event("match_start", n=played + 1,
+                                  video=str(s.parts[-1].name), video_s=round(now - s.started, 2))
+                        say(f"\n== match {played + 1} started")
+                    t = now - t0
+                    # The opponent's elixir regenerates on the known clock even
+                    # though we cannot yet see what they spend it on.
+                    enemy.tick(now - last_tick, elixir_rate(t))
+                    last_tick = now
 
-                if now - last_deploy < AFTER_DEPLOY or now - last_decide < DECIDE_EVERY:
-                    rec.frame(img, now, t=round(t, 2), screen=screen)
-                    time.sleep(0.01)
-                    continue
-                last_decide = now
+                    if now - last_deploy < AFTER_DEPLOY or now - last_decide < DECIDE_EVERY:
+                        rec.frame(img, now, t=round(t, 2), screen=screen)
+                        time.sleep(0.01)
+                        continue
+                    last_decide = now
 
-                found = detect_fn(img) if detect_fn else []
-                st, slots, p, blind = decide(img, t, enemy, levels, found)
-                rec.frame(img, now, t=round(t, 2), screen=screen,
-                          hand=[BY_ID[c].name if c is not None else None for c in slots],
-                          elixir=round(st.own_elixir, 2),
-                          own_towers=[round(x, 3) for x in st.own_towers],
-                          enemy_towers=[round(x, 3) for x in st.enemy_towers],
-                          units=[[BY_ID[u.card_id].name, u.team, round(u.x, 2),
-                                  round(u.y, 2)] for u in found])
-                if None in slots and now - last_unknown > 2.0:
-                    for i, c in enumerate(slots):
-                        if c is None:
-                            rec.unknown(img, i, t)
-                    last_unknown = now
-
-                action, why = NOOP, None
-                if p is not None and p.action != NOOP:
-                    action, why = p.action, f"{p.name} gain {p.gain:+.3f} ({p.ms:.0f}ms)"
-                if action != NOOP:
-                    card_id, tx, ty = decode_action(action)
-                    say(f"t={t:6.1f}  elixir {st.own_elixir:4.1f}  {why}")
-                    rec.event("play", t=round(t, 2), action=int(action),
-                              card=BY_ID[card_id].name, tile=[tx, ty],
-                              gain=round(p.gain, 4), plan_ms=round(p.ms, 1),
+                    found = detect_fn(img) if detect_fn else []
+                    st, slots, p, blind = decide(img, t, enemy, levels, found)
+                    rec.frame(img, now, t=round(t, 2), screen=screen,
                               hand=[BY_ID[c].name if c is not None else None for c in slots],
-                              dry_run=dry_run)
-                    if not dry_run:
-                        capture.act(action, slots, shape)
-                        last_deploy = time.perf_counter()
-                elif blind is not None:
-                    say(f"t={t:6.1f}  elixir {st.own_elixir:4.1f}  "
-                        f"blind play: unnamed card in slot {blind} at {BLIND_TILE}")
-                    rec.event("blind_play", t=round(t, 2), slot=blind, tile=list(BLIND_TILE),
-                              dry_run=dry_run)
-                    rec.unknown(img, blind, t)
-                    if not dry_run:
-                        capture.deploy(blind, *BLIND_TILE, shape)
-                        last_deploy = time.perf_counter()
-                continue
+                              elixir=round(st.own_elixir, 2),
+                              own_towers=[round(x, 3) for x in st.own_towers],
+                              enemy_towers=[round(x, 3) for x in st.enemy_towers],
+                              units=[[BY_ID[u.card_id].name, u.team, round(u.x, 2),
+                                      round(u.y, 2)] for u in found])
+                    if None in slots and now - last_unknown > 2.0:
+                        for i, c in enumerate(slots):
+                            if c is None:
+                                rec.unknown(img, i, t)
+                        last_unknown = now
 
-            if in_match and now - last_match_seen < END_GRACE:
-                rec.frame(img, now, t=round(now - t0, 2), screen=screen)
-                time.sleep(0.02)
-                continue
+                    action, why = NOOP, None
+                    if p is not None and p.action != NOOP:
+                        action, why = p.action, f"{p.name} gain {p.gain:+.3f} ({p.ms:.0f}ms)"
+                    if action != NOOP:
+                        card_id, tx, ty = decode_action(action)
+                        say(f"t={t:6.1f}  elixir {st.own_elixir:4.1f}  {why}")
+                        rec.event("play", t=round(t, 2), action=int(action),
+                                  card=BY_ID[card_id].name, tile=[tx, ty],
+                                  gain=round(p.gain, 4), plan_ms=round(p.ms, 1),
+                                  hand=[BY_ID[c].name if c is not None else None for c in slots],
+                                  dry_run=dry_run)
+                        if not dry_run:
+                            capture.act(action, slots, shape)
+                            last_deploy = time.perf_counter()
+                    elif blind is not None:
+                        say(f"t={t:6.1f}  elixir {st.own_elixir:4.1f}  "
+                            f"blind play: unnamed card in slot {blind} at {BLIND_TILE}")
+                        rec.event("blind_play", t=round(t, 2), slot=blind, tile=list(BLIND_TILE),
+                                  dry_run=dry_run)
+                        rec.unknown(img, blind, t)
+                        if not dry_run:
+                            capture.deploy(blind, *BLIND_TILE, shape)
+                            last_deploy = time.perf_counter()
+                    continue
 
-            if in_match:
-                # A match frame was followed by something else: the match is
-                # over. The result screen has never been seen on this phone,
-                # so save it and stop rather than tap at a guessed button.
-                in_match = False
-                played += 1
-                time.sleep(3.0)
-                rec.still(s.latest(), f"after_match_{played}.png")
-                rec.event("match_end", n=played, video=str(s.parts[-1].name),
-                          video_s=round(time.perf_counter() - s.started, 2))
-                say(f"== match {played} ended; result screen saved to "
-                    f"{rec.dir}/after_match_{played}.png")
-                break   # until the result screen is calibrated, see docstring
+                # ---------------------------------------------- between matches
+                # A match is over when the RESULT screen appears. Merely losing
+                # sight of the match is not enough: the notification shade pulled
+                # down over the game ended match 1 after 6s, 2026-12-02. The
+                # fallback only covers a result screen we fail to recognise.
+                if in_match and (screen == "result"
+                                 or now - last_match_seen > END_FALLBACK):
+                    in_match = False
+                    played += 1
+                    how = ("result screen" if screen == "result"
+                           else f"no match frames for {END_FALLBACK:.0f}s")
+                    rec.still(img, f"after_match_{played}.png")
+                    rec.event("match_end", n=played, how=how,
+                              video=str(s.parts[-1].name),
+                              video_s=round(now - s.started, 2))
+                    say(f"== match {played} ended ({how})")
+                elif in_match:
+                    rec.frame(img, now, t=round(now - t0, 2), screen=screen)
+                    time.sleep(0.02)
+                    continue
 
-            if screen == "home" and not dry_run and played < matches \
-                    and now - last_battle > BATTLE_COOLDOWN:
                 h, w = shape
-                capture.tap(int(BATTLE_TAP[0] * w), int(BATTLE_TAP[1] * h))
-                last_battle = now
-                rec.event("battle_pressed")
-                say("pressed Battle")
-            rec.frame(img, now, screen=screen)
-            time.sleep(0.05)
+                if screen == "result":
+                    if not dry_run and now - last_ok > TAP_COOLDOWN:
+                        capture.tap(int(OK_TAP[0] * w), int(OK_TAP[1] * h))
+                        last_ok = now
+                        rec.event("ok_pressed")
+                        say("pressed OK")
+                elif screen == "home":
+                    if matches and played >= matches:
+                        say(f"\nall {played} match(es) played")
+                        break
+                    if not dry_run and now - last_battle > BATTLE_COOLDOWN:
+                        capture.tap(int(BATTLE_TAP[0] * w), int(BATTLE_TAP[1] * h))
+                        last_battle = now
+                        rec.event("battle_pressed")
+                        say("pressed Battle")
+
+                # A screen it does not know -- a chest, an offer, a popup -- is
+                # waited out, never tapped blind: a blind tap on the shop is how a
+                # bot spends gems. Stuck too long, it saves the screen and stops
+                # so the screen can be taught rather than guessed at.
+                if screen == "other":
+                    other_since = other_since or now
+                    if now - other_since > STUCK_LIMIT:
+                        rec.still(img, f"stuck_{int(now - start)}s.png")
+                        rec.event("stuck", seconds=round(now - other_since, 1))
+                        say(f"\nstuck on an unknown screen for {STUCK_LIMIT:.0f}s; "
+                            f"saved it to {rec.dir} and stopped")
+                        break
+                else:
+                    other_since = None
+                rec.frame(img, now, screen=screen)
+                time.sleep(0.05)
+        except KeyboardInterrupt:
+            # Nonstop runs end with Ctrl-C; the recording must still be
+            # finalised and the matches cut, so this is not an error.
+            rec.event("stopped", by="ctrl-c")
+            say("\nstopped by Ctrl-C")
 
     rec.close()
     clips = cut_matches(rec.dir)
@@ -342,7 +401,8 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--matches", type=int, default=1)
+    ap.add_argument("--matches", type=int, default=1,
+                    help="how many to play; 0 = nonstop until Ctrl-C")
     ap.add_argument("--dry-run", action="store_true",
                     help="perceive and plan, print decisions, never tap")
     ap.add_argument("--no-units", action="store_true",
