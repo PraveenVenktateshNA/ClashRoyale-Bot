@@ -19,6 +19,7 @@ partner for the scripted bot, not ground truth.
 Run `python sim.py` to play a random-vs-random match.
 """
 
+import copy
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -196,6 +197,72 @@ class Sim:
                 card_id=-1, team=team, x=float(x), y=float(y), hp=hp,
                 max_hp=hp, level=self.sides[team].king_level, is_tower=True,
                 is_king=king, tower_idx=idx))
+
+    @classmethod
+    def from_state(cls, st: State, deck=None, enemy_levels=None):
+        """Rebuild a Sim from a perceived State, with us as team +1, so the
+        planner can think forward from what the camera sees.
+
+        A frame does not show everything the simulator needs. Each gap is
+        filled with the least surprising guess, named here so it can be
+        replaced when perception learns to see it:
+
+          * our queue order -- the cards not in hand, in deck order, with
+            `st.next_card` first when it is known;
+          * the enemy deck -- the cards seen so far, padded from the Arena 1
+            pool; their hand is the predicted cycle when all 8 are known;
+          * enemy levels -- starting levels unless the model has seen badges;
+          * cards tapped under a second ago are invisible until they land.
+
+        Unit lifetimes restart now, because a frame does not show a unit's
+        age; that only matters for buildings, which expire."""
+        from cards import CARDS
+        sim = cls(deck1=deck, levels1=st.own_levels, levels2=enemy_levels,
+                  shuffle=False)
+        sim.ticks = int(round(st.t / TICK))
+
+        # Towers were spawned at king level 1; respawn at the real level.
+        sim.entities = []
+        for team in (+1, -1):
+            sim.sides[team].king_level = st.king_level
+            sim._spawn_towers(team)
+        for team, fracs in ((+1, st.own_towers), (-1, st.enemy_towers)):
+            for t in sim.towers(team):
+                t.hp = t.max_hp * float(fracs[t.tower_idx])
+        for team in (+1, -1):
+            sim.sides[team].crowns = sum(1 for t in sim.towers(-team)
+                                         if not t.alive)
+
+        us = sim.sides[+1]
+        cards = list(deck or TRAINING_CAMP_DECK)
+        hand = [c for c in st.hand if c in cards]
+        queue = [c for c in cards if c not in hand]
+        if st.next_card in queue:
+            queue.remove(st.next_card)
+            queue.insert(0, st.next_card)
+        us.deck = Deck(cards, hand=hand, queue=queue)
+        us.elixir = st.own_elixir
+
+        them = sim.sides[-1]
+        seen = list(st.enemy.cards_seen)
+        pool = TRAINING_CAMP_DECK + [c.id for c in CARDS]
+        edeck = (seen + [c for c in dict.fromkeys(pool) if c not in seen])[:8]
+        ehand = st.enemy.predicted_next(4) or edeck[:4]
+        them.deck = Deck(edeck, hand=list(ehand),
+                         queue=[c for c in edeck if c not in ehand])
+        them.elixir = st.enemy.elixir
+        sim.opp_model[+1] = copy.deepcopy(st.enemy)
+
+        for u in st.units:
+            if IS_SPELL[u.card_id]:
+                continue
+            level = u.level or sim.sides[u.team].levels[u.card_id]
+            hp = max_hp(u.card_id, level)
+            sim.entities.append(Entity(
+                card_id=u.card_id, team=u.team, x=float(u.x), y=float(u.y),
+                hp=hp * u.hp_frac, max_hp=hp, level=level, spawn_t=sim.t,
+                lifetime=BY_ID[u.card_id].lifetime, next_hit_t=sim.t))
+        return sim
 
     def towers(self, team: int):
         return [e for e in self.entities if e.is_tower and e.team == team]

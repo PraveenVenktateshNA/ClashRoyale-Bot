@@ -364,3 +364,69 @@ def test_shuffle_keeps_all_eight_cards_exactly_once():
     for s in range(6):
         d = Sim(seed=s).sides[+1].deck
         assert sorted(d.hand + d.queue) == sorted(TRAINING_CAMP_DECK)
+
+
+# ------------------------------------------------- State -> Sim (live play)
+
+def _midgame(seed=4, seconds=40.0):
+    import scripted
+    sim = Sim(seed=seed)
+    # Run on past `seconds` until both teams have units on the field, so a
+    # round trip has something to compare rather than an empty board.
+    while not sim.over and (sim.t < seconds or
+                            len({u.team for u in sim.state_for(+1).units}) < 2):
+        sim.step(scripted.policy(sim, +1), scripted.policy(sim, -1))
+    assert not sim.over
+    return sim
+
+
+def test_from_state_round_trips_the_board():
+    """The planner on the phone thinks from Sim.from_state(perceived State).
+    Rebuilt from a sim's own State, it must see the same board."""
+    sim = _midgame()
+    st = sim.state_for(+1)
+    st2 = Sim.from_state(st, deck=sim.sides[+1].deck.cards).state_for(+1)
+    assert st2.t == pytest.approx(st.t)
+    assert st2.own_elixir == pytest.approx(st.own_elixir)
+    assert st2.hand == st.hand
+    assert st2.own_towers == pytest.approx(st.own_towers)
+    assert st2.enemy_towers == pytest.approx(st.enemy_towers)
+    key = lambda u: (u.team, u.card_id, round(u.x, 3), round(u.y, 3))
+    assert len(st2.units) == len(st.units) > 0
+    for a, b in zip(sorted(st.units, key=key), sorted(st2.units, key=key)):
+        assert key(a) == key(b)
+        assert a.hp_frac == pytest.approx(b.hp_frac)
+
+
+def test_from_state_keeps_destroyed_towers_destroyed():
+    st = Sim(seed=0).state_for(+1)
+    st.enemy_towers = [0.0, 0.6, 1.0]
+    sim = Sim.from_state(st)
+    assert sim.sides[+1].crowns == 1
+    assert [t.alive for t in sorted(sim.towers(-1), key=lambda t: t.tower_idx)] \
+        == [False, True, True]
+
+
+def test_from_state_uses_the_real_king_level():
+    from cards import tower_hp
+    st = Sim(seed=0).state_for(+1)
+    st.king_level = 2
+    kings = [t for t in Sim.from_state(st).towers(+1) if t.is_king]
+    assert kings[0].max_hp == tower_hp(2, king=True)
+
+
+def test_from_state_tolerates_unrecognised_hand_slots():
+    """Before every card has a template, perception sees fewer than 4."""
+    st = Sim(seed=0, shuffle=False).state_for(+1)
+    st.hand = st.hand[:2]
+    sim = Sim.from_state(st)
+    assert sim.sides[+1].deck.hand == st.hand
+    assert len(sim.sides[+1].deck.queue) == 6
+
+
+def test_planner_runs_on_a_rebuilt_sim():
+    import plan
+    sim = _midgame()
+    p = plan.plan(Sim.from_state(sim.state_for(+1),
+                                 deck=sim.sides[+1].deck.cards), +1)
+    assert p is None or p.action in sim.state_for(+1).action_mask().nonzero()[0]
