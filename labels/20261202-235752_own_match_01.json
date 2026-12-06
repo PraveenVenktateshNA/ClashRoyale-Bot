@@ -1,0 +1,4564 @@
+{
+ "frames/00021.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00022.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00023.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00024.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00025.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00026.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00027.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00028.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00029.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00030.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00031.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00032.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00033.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00034.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00035.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00036.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00037.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00038.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00039.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     65,
+     383,
+     155,
+     502
+    ],
+    "cls": "Giant",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00040.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00041.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00042.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00043.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00044.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00045.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00046.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00047.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00048.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00049.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00050.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00051.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00052.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00053.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00054.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00055.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00056.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00057.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    427,
+    531,
+    459,
+    581
+   ],
+   [
+    457,
+    533,
+    493,
+    581
+   ]
+  ]
+ },
+ "frames/00058.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    458,
+    534,
+    493,
+    581
+   ],
+   [
+    427,
+    533,
+    458,
+    581
+   ]
+  ]
+ },
+ "frames/00059.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00060.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     423,
+     536,
+     461,
+     581
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     457,
+     518,
+     493,
+     573
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00061.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     427,
+     533,
+     460,
+     578
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     462,
+     534,
+     494,
+     578
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00062.jpg": {
+  "banner": true,
+  "labels": [
+   {
+    "box": [
+     460,
+     534,
+     495,
+     578
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     428,
+     534,
+     461,
+     576
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    77,
+    452,
+    146,
+    508
+   ]
+  ]
+ },
+ "frames/00063.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    460,
+    529,
+    497,
+    575
+   ],
+   [
+    426,
+    530,
+    485,
+    578
+   ]
+  ]
+ },
+ "frames/00064.jpg": {
+  "banner": true,
+  "labels": [
+   {
+    "box": [
+     426,
+     539,
+     468,
+     583
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    76,
+    451,
+    146,
+    505
+   ],
+   [
+    465,
+    533,
+    495,
+    575
+   ]
+  ]
+ },
+ "frames/00065.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     429,
+     533,
+     464,
+     584
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00066.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     428,
+     535,
+     461,
+     580
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     461,
+     535,
+     496,
+     582
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00067.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     426,
+     535,
+     461,
+     581
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     460,
+     538,
+     491,
+     580
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00068.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    427,
+    544,
+    464,
+    582
+   ],
+   [
+    76,
+    418,
+    144,
+    494
+   ]
+  ]
+ },
+ "frames/00069.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00070.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    427,
+    530,
+    481,
+    588
+   ],
+   [
+    95,
+    422,
+    143,
+    470
+   ]
+  ]
+ },
+ "frames/00071.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    427,
+    535,
+    464,
+    581
+   ],
+   [
+    91,
+    405,
+    143,
+    458
+   ]
+  ]
+ },
+ "frames/00072.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    429,
+    531,
+    466,
+    583
+   ],
+   [
+    94,
+    394,
+    143,
+    444
+   ]
+  ]
+ },
+ "frames/00073.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    428,
+    535,
+    462,
+    580
+   ],
+   [
+    106,
+    389,
+    161,
+    441
+   ]
+  ]
+ },
+ "frames/00074.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    117,
+    382,
+    164,
+    430
+   ]
+  ]
+ },
+ "frames/00075.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    110,
+    372,
+    167,
+    420
+   ]
+  ]
+ },
+ "frames/00076.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    94,
+    368,
+    161,
+    419
+   ]
+  ]
+ },
+ "frames/00077.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    98,
+    369,
+    166,
+    423
+   ]
+  ]
+ },
+ "frames/00078.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    114,
+    371,
+    165,
+    418
+   ]
+  ]
+ },
+ "frames/00079.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    114,
+    371,
+    164,
+    418
+   ]
+  ]
+ },
+ "frames/00080.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    114,
+    372,
+    164,
+    418
+   ]
+  ]
+ },
+ "frames/00081.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    112,
+    368,
+    159,
+    420
+   ]
+  ]
+ },
+ "frames/00082.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    105,
+    369,
+    166,
+    423
+   ]
+  ]
+ },
+ "frames/00083.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    124,
+    371,
+    165,
+    417
+   ]
+  ]
+ },
+ "frames/00084.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    114,
+    371,
+    164,
+    418
+   ]
+  ]
+ },
+ "frames/00085.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    115,
+    372,
+    164,
+    418
+   ]
+  ]
+ },
+ "frames/00086.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    98,
+    374,
+    157,
+    421
+   ]
+  ]
+ },
+ "frames/00087.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    100,
+    376,
+    139,
+    421
+   ]
+  ]
+ },
+ "frames/00088.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00089.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    110,
+    348,
+    166,
+    396
+   ]
+  ]
+ },
+ "frames/00090.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    107,
+    335,
+    166,
+    384
+   ]
+  ]
+ },
+ "frames/00091.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    98,
+    322,
+    164,
+    373
+   ]
+  ]
+ },
+ "frames/00092.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    102,
+    311,
+    169,
+    361
+   ]
+  ]
+ },
+ "frames/00093.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    112,
+    302,
+    167,
+    350
+   ]
+  ]
+ },
+ "frames/00094.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    111,
+    291,
+    167,
+    339
+   ]
+  ]
+ },
+ "frames/00095.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    97,
+    264,
+    164,
+    328
+   ]
+  ]
+ },
+ "frames/00096.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    115,
+    265,
+    169,
+    311
+   ]
+  ]
+ },
+ "frames/00097.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    104,
+    256,
+    167,
+    303
+   ]
+  ]
+ },
+ "frames/00098.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    122,
+    246,
+    167,
+    293
+   ]
+  ]
+ },
+ "frames/00099.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    113,
+    239,
+    169,
+    294
+   ]
+  ]
+ },
+ "frames/00100.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    117,
+    243,
+    176,
+    295
+   ]
+  ]
+ },
+ "frames/00101.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    130,
+    243,
+    174,
+    291
+   ]
+  ]
+ },
+ "frames/00102.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    135,
+    243,
+    174,
+    291
+   ]
+  ]
+ },
+ "frames/00103.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    132,
+    243,
+    174,
+    291
+   ]
+  ]
+ },
+ "frames/00104.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    112,
+    238,
+    162,
+    287
+   ]
+  ]
+ },
+ "frames/00105.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    144,
+    239,
+    180,
+    290
+   ]
+  ]
+ },
+ "frames/00106.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    121,
+    238,
+    173,
+    286
+   ]
+  ]
+ },
+ "frames/00107.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    141,
+    243,
+    180,
+    290
+   ]
+  ]
+ },
+ "frames/00108.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    130,
+    243,
+    183,
+    291
+   ]
+  ]
+ },
+ "frames/00109.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    126,
+    246,
+    175,
+    294
+   ]
+  ]
+ },
+ "frames/00110.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    139,
+    244,
+    183,
+    291
+   ]
+  ]
+ },
+ "frames/00111.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    119,
+    240,
+    175,
+    291
+   ]
+  ]
+ },
+ "frames/00112.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    127,
+    240,
+    175,
+    292
+   ]
+  ]
+ },
+ "frames/00113.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    120,
+    240,
+    174,
+    292
+   ]
+  ]
+ },
+ "frames/00114.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    126,
+    242,
+    180,
+    290
+   ]
+  ]
+ },
+ "frames/00115.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    130,
+    240,
+    174,
+    293
+   ]
+  ]
+ },
+ "frames/00116.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    122,
+    240,
+    174,
+    292
+   ]
+  ]
+ },
+ "frames/00117.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    113,
+    240,
+    175,
+    293
+   ]
+  ]
+ },
+ "frames/00118.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    121,
+    247,
+    182,
+    294
+   ]
+  ]
+ },
+ "frames/00119.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    120,
+    244,
+    180,
+    291
+   ]
+  ]
+ },
+ "frames/00120.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    121,
+    244,
+    174,
+    293
+   ]
+  ]
+ },
+ "frames/00121.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00122.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00123.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    75,
+    242,
+    142,
+    299
+   ]
+  ]
+ },
+ "frames/00124.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    93,
+    234,
+    146,
+    299
+   ]
+  ]
+ },
+ "frames/00125.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    62,
+    242,
+    130,
+    303
+   ]
+  ]
+ },
+ "frames/00126.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00127.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00128.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00129.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00130.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00131.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00132.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00133.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00134.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00135.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00136.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00137.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00138.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00139.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00140.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00141.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00142.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00143.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00144.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00145.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00146.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00147.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00148.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    62,
+    469,
+    105,
+    515
+   ]
+  ]
+ },
+ "frames/00149.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00150.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00151.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    61,
+    460,
+    105,
+    522
+   ]
+  ]
+ },
+ "frames/00152.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    61,
+    467,
+    104,
+    527
+   ]
+  ]
+ },
+ "frames/00153.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    66,
+    466,
+    112,
+    517
+   ]
+  ]
+ },
+ "frames/00154.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     63,
+     468,
+     115,
+     526
+    ],
+    "cls": "Musketeer",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00155.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00156.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     59,
+     471,
+     105,
+     535
+    ],
+    "cls": "Musketeer",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00157.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    57,
+    469,
+    105,
+    534
+   ]
+  ]
+ },
+ "frames/00158.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     60,
+     468,
+     114,
+     534
+    ],
+    "cls": "Musketeer",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00159.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     59,
+     467,
+     106,
+     532
+    ],
+    "cls": "Musketeer",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00160.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    56,
+    477,
+    103,
+    535
+   ]
+  ]
+ },
+ "frames/00161.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    57,
+    470,
+    106,
+    535
+   ]
+  ]
+ },
+ "frames/00162.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     59,
+     468,
+     104,
+     532
+    ],
+    "cls": "Musketeer",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00163.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     59,
+     466,
+     101,
+     529
+    ],
+    "cls": "Musketeer",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00164.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00165.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    50,
+    451,
+    102,
+    547
+   ]
+  ]
+ },
+ "frames/00166.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00167.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00168.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00169.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    83,
+    457,
+    137,
+    500
+   ]
+  ]
+ },
+ "frames/00170.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00171.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    81,
+    456,
+    139,
+    500
+   ]
+  ]
+ },
+ "frames/00172.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     83,
+     407,
+     136,
+     468
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00173.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00174.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00175.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     82,
+     456,
+     141,
+     503
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00176.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     86,
+     431,
+     137,
+     486
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00177.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00178.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00179.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     84,
+     427,
+     125,
+     478
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00180.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     81,
+     424,
+     139,
+     482
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00181.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     76,
+     415,
+     128,
+     466
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00182.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     76,
+     401,
+     136,
+     455
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00183.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     82,
+     391,
+     138,
+     451
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00184.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     80,
+     381,
+     138,
+     437
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00185.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     88,
+     373,
+     151,
+     431
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00186.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00187.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     96,
+     333,
+     156,
+     400
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00188.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     102,
+     326,
+     163,
+     388
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00189.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     99,
+     326,
+     155,
+     377
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00190.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     104,
+     302,
+     165,
+     364
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00191.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     106,
+     281,
+     161,
+     352
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00192.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     103,
+     281,
+     160,
+     349
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00193.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     107,
+     276,
+     169,
+     334
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00194.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     107,
+     257,
+     161,
+     317
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00195.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     106,
+     248,
+     166,
+     306
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00196.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     109,
+     239,
+     164,
+     290
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00197.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     105,
+     228,
+     158,
+     281
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00198.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     97,
+     220,
+     161,
+     269
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00199.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     113,
+     203,
+     166,
+     252
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00200.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00201.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    111,
+    184,
+    175,
+    247
+   ]
+  ]
+ },
+ "frames/00202.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00203.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00204.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00205.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    121,
+    137,
+    178,
+    207
+   ]
+  ]
+ },
+ "frames/00206.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     135,
+     137,
+     200,
+     186
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00207.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     141,
+     120,
+     200,
+     173
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00208.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     163,
+     114,
+     208,
+     154
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00209.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00210.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00211.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     178,
+     104,
+     239,
+     160
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00212.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     192,
+     107,
+     235,
+     157
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00213.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     187,
+     105,
+     253,
+     157
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00214.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     192,
+     109,
+     250,
+     162
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00215.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00216.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     192,
+     109,
+     247,
+     162
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00217.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     190,
+     108,
+     248,
+     165
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00218.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     171,
+     104,
+     234,
+     159
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00219.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     189,
+     105,
+     255,
+     160
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00220.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     193,
+     108,
+     254,
+     162
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00221.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     195,
+     104,
+     247,
+     163
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00222.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00223.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     194,
+     105,
+     247,
+     162
+    ],
+    "cls": "Mini P.E.K.K.A",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00224.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    171,
+    106,
+    230,
+    161
+   ]
+  ]
+ },
+ "frames/00225.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    189,
+    105,
+    253,
+    158
+   ]
+  ]
+ },
+ "frames/00226.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00227.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    195,
+    77,
+    232,
+    139
+   ]
+  ]
+ },
+ "frames/00228.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00229.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00230.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00231.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00232.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00233.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00234.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00235.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00236.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00237.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00238.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00239.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00240.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00241.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00242.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00243.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    64,
+    434,
+    153,
+    504
+   ]
+  ]
+ },
+ "frames/00244.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00245.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     57,
+     408,
+     163,
+     514
+    ],
+    "cls": "Giant",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00246.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00247.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00248.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00249.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00250.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00251.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00252.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00253.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00254.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00255.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00256.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00257.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00258.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00259.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00260.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00261.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00262.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00263.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00264.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00265.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00266.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00267.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00268.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00269.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00270.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00271.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00272.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00273.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00274.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00275.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00276.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00277.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    171,
+    509,
+    207,
+    555
+   ],
+   [
+    140,
+    506,
+    178,
+    555
+   ]
+  ]
+ },
+ "frames/00278.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    173,
+    509,
+    207,
+    555
+   ],
+   [
+    141,
+    506,
+    175,
+    555
+   ]
+  ]
+ },
+ "frames/00279.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    173,
+    510,
+    207,
+    555
+   ],
+   [
+    141,
+    506,
+    174,
+    555
+   ]
+  ]
+ },
+ "frames/00280.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     173,
+     498,
+     206,
+     551
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00281.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     157,
+     505,
+     210,
+     559
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     140,
+     506,
+     181,
+     556
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00282.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    142,
+    508,
+    176,
+    552
+   ]
+  ]
+ },
+ "frames/00283.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    142,
+    507,
+    175,
+    551
+   ],
+   [
+    119,
+    451,
+    182,
+    504
+   ]
+  ]
+ },
+ "frames/00284.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    119,
+    449,
+    180,
+    504
+   ]
+  ]
+ },
+ "frames/00285.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    119,
+    443,
+    180,
+    505
+   ]
+  ]
+ },
+ "frames/00286.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    143,
+    509,
+    178,
+    557
+   ]
+  ]
+ },
+ "frames/00287.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     119,
+     438,
+     185,
+     504
+    ],
+    "cls": "Knight",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    141,
+    510,
+    177,
+    557
+   ]
+  ]
+ },
+ "frames/00288.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     121,
+     436,
+     177,
+     501
+    ],
+    "cls": "Knight",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    141,
+    515,
+    176,
+    558
+   ]
+  ]
+ },
+ "frames/00289.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     121,
+     441,
+     167,
+     497
+    ],
+    "cls": "Knight",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    143,
+    510,
+    179,
+    557
+   ]
+  ]
+ },
+ "frames/00290.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     118,
+     444,
+     167,
+     496
+    ],
+    "cls": "Knight",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    142,
+    509,
+    174,
+    555
+   ]
+  ]
+ },
+ "frames/00291.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    141,
+    512,
+    174,
+    557
+   ]
+  ]
+ },
+ "frames/00292.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     122,
+     439,
+     165,
+     504
+    ],
+    "cls": "Knight",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    140,
+    507,
+    182,
+    558
+   ]
+  ]
+ },
+ "frames/00293.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     128,
+     446,
+     171,
+     512
+    ],
+    "cls": "Knight",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    143,
+    505,
+    180,
+    558
+   ]
+  ]
+ },
+ "frames/00294.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     124,
+     454,
+     172,
+     517
+    ],
+    "cls": "Knight",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    141,
+    513,
+    178,
+    556
+   ]
+  ]
+ },
+ "frames/00295.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    146,
+    515,
+    174,
+    555
+   ]
+  ]
+ },
+ "frames/00296.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    143,
+    513,
+    174,
+    554
+   ]
+  ]
+ },
+ "frames/00297.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     133,
+     449,
+     179,
+     515
+    ],
+    "cls": "Knight",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    139,
+    505,
+    173,
+    553
+   ]
+  ]
+ },
+ "frames/00298.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00299.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    147,
+    516,
+    175,
+    554
+   ]
+  ]
+ },
+ "frames/00300.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    145,
+    514,
+    175,
+    555
+   ]
+  ]
+ },
+ "frames/00301.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00302.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    176,
+    517,
+    210,
+    553
+   ]
+  ]
+ },
+ "frames/00303.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    172,
+    515,
+    211,
+    552
+   ]
+  ]
+ },
+ "frames/00304.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    173,
+    510,
+    205,
+    553
+   ]
+  ]
+ },
+ "frames/00305.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00306.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00307.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00308.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    173,
+    510,
+    215,
+    551
+   ]
+  ]
+ },
+ "frames/00309.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    170,
+    511,
+    215,
+    553
+   ]
+  ]
+ },
+ "frames/00310.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00311.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00312.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00313.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    175,
+    510,
+    215,
+    555
+   ]
+  ]
+ },
+ "frames/00314.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    176,
+    510,
+    214,
+    553
+   ]
+  ]
+ },
+ "frames/00315.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    176,
+    507,
+    213,
+    556
+   ]
+  ]
+ },
+ "frames/00316.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    176,
+    505,
+    215,
+    557
+   ]
+  ]
+ },
+ "frames/00317.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00318.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    175,
+    506,
+    211,
+    556
+   ]
+  ]
+ },
+ "frames/00319.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00320.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    176,
+    504,
+    213,
+    551
+   ]
+  ]
+ },
+ "frames/00321.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    172,
+    512,
+    208,
+    555
+   ]
+  ]
+ },
+ "frames/00322.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    178,
+    518,
+    207,
+    554
+   ]
+  ]
+ },
+ "frames/00323.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    175,
+    516,
+    207,
+    553
+   ]
+  ]
+ },
+ "frames/00324.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    169,
+    512,
+    205,
+    553
+   ]
+  ]
+ },
+ "frames/00325.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    144,
+    512,
+    182,
+    556
+   ],
+   [
+    181,
+    517,
+    207,
+    553
+   ]
+  ]
+ },
+ "frames/00326.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    172,
+    516,
+    208,
+    553
+   ]
+  ]
+ },
+ "frames/00327.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    177,
+    516,
+    207,
+    554
+   ]
+  ]
+ },
+ "frames/00328.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00329.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00330.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    176,
+    514,
+    207,
+    553
+   ]
+  ]
+ },
+ "frames/00331.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    170,
+    511,
+    205,
+    552
+   ]
+  ]
+ },
+ "frames/00332.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00333.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00334.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    125,
+    480,
+    169,
+    526
+   ]
+  ]
+ },
+ "frames/00335.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00336.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00337.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00338.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00339.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00340.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00341.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00342.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00343.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00344.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00345.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00346.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00347.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00348.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00349.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00350.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00351.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00352.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00353.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00354.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00355.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00356.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00357.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00358.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00359.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00360.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00361.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00362.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00363.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00364.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00365.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00366.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00367.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00368.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00369.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00370.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00371.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00372.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00373.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00374.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00375.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00376.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00377.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00378.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00379.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00380.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00381.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00382.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00383.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00384.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00385.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00386.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00387.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00388.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00389.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00390.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00391.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00392.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00393.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00394.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00395.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00396.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00397.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00398.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00399.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00400.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00401.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00402.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00403.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00404.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00405.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00406.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00407.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00408.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00409.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00410.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00411.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00412.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00413.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00414.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00415.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00416.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00417.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00418.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00419.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00420.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00421.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00422.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00423.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00424.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00425.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00426.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00427.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00428.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00429.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00430.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00431.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00432.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00433.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00434.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00435.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    256,
+    630,
+    294,
+    685
+   ]
+  ]
+ },
+ "frames/00436.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00437.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00438.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00439.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     262,
+     631,
+     305,
+     688
+    ],
+    "cls": "Musketeer",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00440.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     266,
+     633,
+     306,
+     687
+    ],
+    "cls": "Musketeer",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00441.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     272,
+     628,
+     314,
+     686
+    ],
+    "cls": "Musketeer",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00442.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     272,
+     638,
+     314,
+     698
+    ],
+    "cls": "Musketeer",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00443.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00444.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00445.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     287,
+     631,
+     323,
+     684
+    ],
+    "cls": "Musketeer",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00446.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00447.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00448.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00449.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00450.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00451.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00452.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00453.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00454.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00455.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00456.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00457.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00458.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00459.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00460.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00461.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00462.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00463.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00464.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00465.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00466.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00467.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00468.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00469.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00470.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00471.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00472.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00473.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00474.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     112,
+     415,
+     146,
+     468
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     80,
+     401,
+     109,
+     455
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00475.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00476.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": []
+ },
+ "frames/00477.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     113,
+     454,
+     147,
+     501
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     77,
+     455,
+     109,
+     498
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00478.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     76,
+     448,
+     111,
+     504
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     110,
+     446,
+     144,
+     498
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00479.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     109,
+     435,
+     143,
+     494
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     78,
+     439,
+     110,
+     493
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00480.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     80,
+     431,
+     113,
+     491
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     108,
+     428,
+     144,
+     482
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00481.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     110,
+     421,
+     141,
+     473
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     84,
+     426,
+     111,
+     478
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00482.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     111,
+     414,
+     140,
+     467
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     84,
+     419,
+     110,
+     469
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00483.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     116,
+     406,
+     145,
+     459
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     86,
+     411,
+     119,
+     461
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00484.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     88,
+     401,
+     120,
+     455
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     120,
+     394,
+     151,
+     445
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00485.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     89,
+     398,
+     126,
+     453
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     123,
+     389,
+     157,
+     440
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00486.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     97,
+     387,
+     131,
+     446
+    ],
+    "cls": "Archers",
+    "team": 1
+   },
+   {
+    "box": [
+     128,
+     372,
+     160,
+     421
+    ],
+    "cls": "Archers",
+    "team": 1
+   }
+  ],
+  "unresolved": []
+ },
+ "frames/00487.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    108,
+    362,
+    163,
+    424
+   ]
+  ]
+ },
+ "frames/00488.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    108,
+    370,
+    144,
+    424
+   ]
+  ]
+ },
+ "frames/00489.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    110,
+    362,
+    140,
+    422
+   ],
+   [
+    84,
+    456,
+    138,
+    499
+   ]
+  ]
+ },
+ "frames/00490.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    112,
+    354,
+    144,
+    404
+   ]
+  ]
+ },
+ "frames/00491.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    114,
+    341,
+    146,
+    397
+   ]
+  ]
+ },
+ "frames/00492.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    115,
+    335,
+    147,
+    390
+   ]
+  ]
+ },
+ "frames/00493.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    60,
+    436,
+    162,
+    511
+   ],
+   [
+    115,
+    329,
+    147,
+    380
+   ]
+  ]
+ },
+ "frames/00494.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    69,
+    441,
+    152,
+    508
+   ],
+   [
+    114,
+    324,
+    146,
+    376
+   ]
+  ]
+ },
+ "frames/00495.jpg": {
+  "banner": true,
+  "labels": [],
+  "unresolved": [
+   [
+    70,
+    432,
+    154,
+    503
+   ],
+   [
+    115,
+    303,
+    152,
+    368
+   ]
+  ]
+ },
+ "frames/00496.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    115,
+    302,
+    151,
+    356
+   ]
+  ]
+ },
+ "frames/00497.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     56,
+     410,
+     168,
+     529
+    ],
+    "cls": "Giant",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    114,
+    283,
+    152,
+    353
+   ]
+  ]
+ },
+ "frames/00498.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     59,
+     408,
+     162,
+     519
+    ],
+    "cls": "Giant",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    115,
+    291,
+    153,
+    344
+   ]
+  ]
+ },
+ "frames/00499.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     60,
+     402,
+     162,
+     512
+    ],
+    "cls": "Giant",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    112,
+    283,
+    151,
+    339
+   ]
+  ]
+ },
+ "frames/00500.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     62,
+     414,
+     164,
+     509
+    ],
+    "cls": "Giant",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    115,
+    257,
+    152,
+    330
+   ]
+  ]
+ },
+ "frames/00501.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     60,
+     405,
+     166,
+     504
+    ],
+    "cls": "Giant",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    116,
+    250,
+    149,
+    318
+   ]
+  ]
+ },
+ "frames/00502.jpg": {
+  "banner": false,
+  "labels": [
+   {
+    "box": [
+     59,
+     405,
+     168,
+     509
+    ],
+    "cls": "Giant",
+    "team": 1
+   }
+  ],
+  "unresolved": [
+   [
+    117,
+    254,
+    146,
+    315
+   ]
+  ]
+ },
+ "frames/00503.jpg": {
+  "banner": false,
+  "labels": [],
+  "unresolved": [
+   [
+    114,
+    252,
+    154,
+    305
+   ]
+  ]
+ }
+}
