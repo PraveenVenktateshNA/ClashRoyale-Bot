@@ -19,7 +19,7 @@ What it does not do yet, named so nobody mistakes it for done:
 
   * it does not see enemy PLAYS, only enemy units; the opponent model ticks
     elixir but never subtracts, so it assumes the opponent can always answer;
-  * ownership comes from `detect.team_by_half`, wrong once a unit crosses;
+  * ownership comes from `detect.team_by_badge` (the level badge colour);
   * screens it does not know (chests, offers, popups) are waited out, never
     tapped; after STUCK_LIMIT it saves the screen and stops, so it can be
     taught. Only Battle and the result screen's OK are ever pressed.

@@ -128,10 +128,10 @@ def detect(img, layout: Layout = LAYOUT, conf: float = CONF, deck=None,
            restrict: bool = True, aspect: float = TRAIN_ASPECT):
     """-> list[Unit] in OUR tile coordinates.
 
-    Team is inferred from which half of the arena a unit stands in, which is
-    what the screen itself shows: our units are at the bottom. That is wrong
-    for a unit that has crossed the river, and the detector gives us no team
-    signal, so this is a known approximation -- see `team_by_half`.
+    Team comes from the level badge drawn above each unit -- see
+    `team_by_badge`. (It used to be the arena half a unit stood in, which
+    flipped every unit that crossed the river: an enemy Giant hitting our
+    tower was "ours" and got ignored.)
     """
     from PIL import Image
     m = load()
@@ -166,10 +166,52 @@ def detect(img, layout: Layout = LAYOUT, conf: float = CONF, deck=None,
              ((layout.arena_bottom - layout.arena_top) * img.shape[0]) * ARENA_H - 0.5
         tx = float(np.clip(tx, 0, ARENA_W - 1))
         ty = float(np.clip(ty, 0, ARENA_H - 1))
-        out.append(Unit(card_id=CARD_OF[name], team=team_by_half(ty),
+        out.append(Unit(card_id=CARD_OF[name], team=team_by_badge(small, (bx0, by0, bx1, by1)),
                         x=tx, y=ty, hp_frac=1.0))
     detect.last_dropped = dropped
     return out
+
+
+# Level badge colours in the 568x896 crop, measured on match 7 of session
+# 20261202-235752: enemy crimson ~(150-200, 25-50, 65-100), ours sky blue.
+def _badge_masks(rgb):
+    R, G, B = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    red = (R > 130) & (G < 70) & (B > 40) & (B < 135) & (R - B > 50)
+    blue = (B > 170) & (R < 120) & (G > 100) & (G < 215) & (B - R > 80)
+    return red, blue
+
+
+def team_by_badge(small, box) -> int:
+    """+1 ours, -1 theirs, from the level badge nearest the top of the box.
+
+    Clash Royale draws a small level badge above every unit: red for the
+    opponent's, always; blue for ours, but only once the unit has taken
+    damage. So the nearest badge decides, and no badge at all means ours.
+    On the hand-labelled match 7 this gets 142 of 158 units right, against
+    66 for the arena-half rule; on our own units from matches 1-6, which it
+    was not tuned on, 291 of 314.
+    """
+    import cv2
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    H, W = small.shape[:2]
+    rx0, rx1 = int(max(0, x0 - 0.35 * w)), int(min(W, x1 + 0.35 * w))
+    ry0, ry1 = int(max(0, y0 - 0.7 * h - 14)), int(min(H, y0 + 0.55 * h))
+    if rx1 <= rx0 or ry1 <= ry0:
+        return +1
+    red, blue = _badge_masks(small[ry0:ry1, rx0:rx1].astype(int))
+    cx, top = (x0 + x1) / 2 - rx0, y0 - ry0
+    best = None
+    for team, m in ((-1, red), (+1, blue)):
+        m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+        n, _, st, cen = cv2.connectedComponentsWithStats(m)
+        for i in range(1, n):
+            bw, bh, a = st[i][2], st[i][3], st[i][4]
+            if a >= 12 and 0.5 < bh / bw < 2.0 and 5 <= bw <= 30:
+                d = float(np.hypot(cen[i][0] - cx, cen[i][1] - top))
+                if best is None or d < best[0]:
+                    best = (d, team)
+    return best[1] if best else +1
 
 
 def team_by_half(ty: float) -> int:
