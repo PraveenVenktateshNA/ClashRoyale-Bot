@@ -39,7 +39,12 @@ from capture import LAYOUT, Layout
 from cards import BY_NAME, CARDS
 from state import ARENA_H, ARENA_W, Unit
 
-WEIGHTS = pathlib.Path(__file__).parent / "models" / "cr_yolov8_v8.pt"
+BASE_WEIGHTS = pathlib.Path(__file__).parent / "models" / "cr_yolov8_v8.pt"
+# Fine-tuned on our own labelled Arena 1 frames (train_own.py). On the
+# held-out match 7 it names 64% of units right at CONF, against 30% for the
+# base model. Not in git (weights never are): without it we fall back.
+OWN_WEIGHTS = pathlib.Path(__file__).parent / "models" / "cr_own_a1.pt"
+WEIGHTS = OWN_WEIGHTS if OWN_WEIGHTS.exists() else BASE_WEIGHTS
 MODEL_INPUT = (568, 896)        # what the detector was trained on
 CONF = 0.25
 
