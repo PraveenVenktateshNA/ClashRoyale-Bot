@@ -175,3 +175,8 @@ def test_a_planned_decision_fits_the_deploy_delay():
     sim = busy_sim(min_cands=3)
     p = plan.plan(sim, +1)
     assert p.ms < 1000.0, "CR's own deploy delay is ~1000ms; we must fit inside"
+
+
+def test_spells_need_a_minimum_gain():
+    import plan
+    assert 0 < plan.SPELL_MIN_GAIN <= 0.1

@@ -91,6 +91,44 @@ def read_tower_fracs(img, ours: bool):
     return out
 
 
+class TowerFilter:
+    """Per-match smoothing of one side's tower readings.
+
+    Towers never heal, so a reading can only go down: each tower's value is
+    the running minimum of the median of its last few raw readings. That
+    removes both live failures seen on 2026-12-10 -- a destroyed tower read
+    as 98% when enemy troops' red HP bars crossed its bar box on the rubble,
+    and readings flickering between dead and full -- and makes destruction
+    permanent, as it is in the game. The median stops a single bad frame
+    (a spell flash over the bar) from dragging the minimum down.
+    """
+    WINDOW = 5          # raw readings, ~1.4 s at the decision rate
+
+    def __init__(self):
+        self.raw = [[], [], []]
+        self.value = [1.0, 1.0, 1.0]
+
+    def update(self, fracs):
+        for i, f in enumerate(fracs):
+            self.raw[i] = (self.raw[i] + [float(f)])[-self.WINDOW:]
+            r = self.raw[i]
+            zeros = sum(v == 0.0 for v in r)
+            # Destruction needs most of the window empty, not just a median:
+            # a tower flashing purple under attack reads 0.0 for a frame or
+            # two, and a false 0 would be locked in for the rest of the match.
+            if len(r) == self.WINDOW and zeros >= self.WINDOW - 1:
+                med = 0.0
+            else:
+                nz = [v for v in r if v > 0.0]
+                med = float(np.median(nz)) if nz else self.value[i]
+            self.value[i] = min(self.value[i], med)
+        return list(self.value)
+
+    def destroyed(self):
+        """-> [left, right] princess towers known to be down."""
+        return [self.value[0] == 0.0, self.value[1] == 0.0]
+
+
 def _bar_fill(crop, ours: bool) -> float:
     """Fraction of a tower HP bar that is still coloured.
 
@@ -101,8 +139,13 @@ def _bar_fill(crop, ours: bool) -> float:
         return 0.0
     c = crop.astype(int)
     R, G, B = c[:, :, 0], c[:, :, 1], c[:, :, 2]
-    fill = ((B > 150) & (B > R + 60) & (G > 80) & (G < 215) if ours
-            else (R > 170) & (R > G + 80) & (B > 70) & (B < 200))
+    # Only the BRIGHT fill counts. The empty part of our bar is a dull blue
+    # with a lighter highlight strip, (89, 122, 160), that the old looser
+    # rule took for fill: a tower at 87 HP read as 85%. Fill measured on
+    # session 20261210-234903: ours (10..110, 150..220, 220..255); theirs
+    # (160..255, 0..125, 40..165) against an empty (90, 48, 72).
+    fill = ((B > 200) & (G > 130) & (R < 130) if ours
+            else (R > 150) & (R - G > 100) & (B > 30) & (B < 175))
     counts = fill.sum(axis=1)
     if counts.max() < 0.15 * crop.shape[1]:
         return 0.0                              # destroyed: no bar at all

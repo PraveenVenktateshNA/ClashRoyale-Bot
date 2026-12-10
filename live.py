@@ -71,6 +71,7 @@ END_FALLBACK = 30.0    # no match frames this long and no result screen: over an
 STUCK_LIMIT = 90.0     # seconds on an unknown screen before saving it and stopping
 TAP_COOLDOWN = 3.0     # between OK taps, while the button animates in
 BLIND_TILE = (9, 26)   # where a card we cannot yet name is played, see below
+RUBBLE_RADIUS = 1.5    # tiles around a ruined princess tower where detections are ignored
 BLIND_AT = 9.5         # ...and only when elixir would otherwise be wasted
 UNKNOWN_EVERY = 15.0   # seconds between saving crops of unnamed hand cards; at
                        # 2s a two-match run saved 340 near-identical files
@@ -120,7 +121,28 @@ def planning_time(t: float) -> float:
     return min(t, MATCH_LENGTH - plan.HORIZON - 0.5)
 
 
-def decide(img, t: float, enemy: OpponentModel, own_levels, units=None):
+def off_rubble(units, enemy_down, own_down, radius=RUBBLE_RADIUS):
+    """Drop detections standing on a destroyed princess tower's rubble.
+
+    The fine-tuned detector calls rubble a unit: for over a minute of one
+    match it saw an 'enemy Mini P.E.K.K.A' fixed on the enemy's ruined left
+    tower and kept attacking that lane. A real unit walking over the rubble
+    is ignored for the second it takes to cross, which is the price."""
+    import numpy as np
+    from state import State
+    out = []
+    for u in units:
+        bad = False
+        for team, down in ((-1, enemy_down), (+1, own_down)):
+            for (tx, ty), d in zip(State._tower_tiles(team)[:2], down):
+                if d and np.hypot(u.x - tx, u.y - ty) <= radius:
+                    bad = True
+        if not bad:
+            out.append(u)
+    return out
+
+
+def decide(img, t: float, enemy: OpponentModel, own_levels, units=None, towers=None):
     """One decision from one frame. Pure apart from the optional detector.
 
     -> (state, hand_slots, Planned or None, blind_slot or None)
@@ -134,7 +156,12 @@ def decide(img, t: float, enemy: OpponentModel, own_levels, units=None):
     slots, _, greyed = perceive.read_hand_detail(img)
     st = perceive.perceive(img, planning_time(t), own_levels=own_levels,
                            king_level=KING_LEVEL, enemy=enemy)
-    st.units = list(units or [])
+    units = list(units or [])
+    if towers is not None:              # (own TowerFilter, enemy TowerFilter)
+        st.own_towers = towers[0].update(st.own_towers)
+        st.enemy_towers = towers[1].update(st.enemy_towers)
+        units = off_rubble(units, towers[1].destroyed(), towers[0].destroyed())
+    st.units = units
     p = plan.plan(Sim.from_state(st, deck=DECK), +1) if st.hand else None
     blind = None
     if (p is None or p.action == NOOP) and st.own_elixir >= BLIND_AT \
@@ -297,6 +324,7 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                     last_match_seen = now
                     if not in_match:
                         in_match, t0, enemy, last_tick = True, now, OpponentModel(), now
+                        towers = (perceive.TowerFilter(), perceive.TowerFilter())
                         rec.event("match_start", n=played + 1,
                                   video=str(s.parts[-1].name), video_s=round(now - s.started, 2))
                         say(f"\n== match {played + 1} started")
@@ -313,7 +341,7 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                     last_decide = now
 
                     found = detect_fn(img) if detect_fn else []
-                    st, slots, p, blind = decide(img, t, enemy, levels, found)
+                    st, slots, p, blind = decide(img, t, enemy, levels, found, towers)
                     # Readings are an EVENT, never throttled. They used to ride on
                     # rec.frame, whose 4fps limit the plain frame saver nearly
                     # always used up first: 12 of 999 match frames carried them.
