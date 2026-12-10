@@ -39,12 +39,16 @@ from dataclasses import dataclass
 import numpy as np
 
 import scripted
-from cards import BY_ID, COSTS
+from cards import BY_ID, COSTS, IS_SPELL
 from sim import TICK, Sim, random_policy
 from state import ARENA_H, MATCH_LENGTH, NOOP, decode_action
 
 HORIZON = 8.0           # seconds of future to simulate per candidate
-MAX_CANDIDATES = 8      # widest the scripted bot ever proposes, measured
+MAX_CANDIDATES = 8
+# A spell must beat holding by at least this much. Live on 2026-12-10 it cast
+# Arrows at gains of 0.000, 0.008 and 0.02 -- noise, and 3 elixir gone each
+# time -- while the casts that paid off scored 0.19-0.29.
+SPELL_MIN_GAIN = 0.05      # widest the scripted bot ever proposes, measured
 BUDGET_MS = 150.0       # anytime cap; CR's own deploy delay is ~1000ms
 CROWN_WEIGHT = 2.0      # a tower *destroyed* is worth more than a tower at 1%
 MATERIAL_WEIGHT = 0.35  # credit for units alive and advanced, see _material
@@ -168,6 +172,8 @@ def plan(sim: Sim, team: int, horizon: float = HORIZON, n_rollouts: int = 1,
             break
         v = score(c.action)
         tried += 1
+        if IS_SPELL[c.card_id] and v - hold < SPELL_MIN_GAIN:
+            continue
         if v > best_v:
             best, best_v = c, v
 

@@ -215,3 +215,41 @@ def test_the_empty_deploying_slot_is_not_a_grey_card():
 def test_without_grey_templates_greyed_cards_are_unknown_not_guessed():
     ids, _, grey = perceive.read_hand_detail(_fix("greyhand_b_540x1206.png"), grey={})
     assert _names(ids)[0] == "Knight" and _names(ids)[1:] == [None] * 3
+
+
+# ------------------------------------------------------- tower smoothing
+
+def test_tower_filter_never_heals_and_locks_destruction():
+    f = perceive.TowerFilter()
+    for _ in range(5):
+        f.update([0.0, 0.6, 1.0])          # left tower destroyed
+    assert f.destroyed() == [True, False]
+    # enemy troops' red HP bars over the rubble read as a full bar
+    for _ in range(5):
+        v = f.update([0.98, 0.6, 1.0])
+    assert v[0] == 0.0 and f.destroyed() == [True, False]
+
+
+def test_tower_filter_ignores_one_bad_frame():
+    f = perceive.TowerFilter()
+    for _ in range(4):
+        f.update([0.8, 1.0, 1.0])
+    v = f.update([0.0, 1.0, 1.0])          # one frame of a spell flash
+    assert v[0] == 0.8
+
+
+def test_dull_empty_bar_is_not_fill():
+    """The empty part of our bar has a lighter strip, (89, 122, 160), that the
+    old rule counted as fill: 87 HP read as 85%."""
+    crop = np.zeros((18, 68, 3), np.uint8)
+    crop[:] = (57, 77, 110)                # empty bar
+    crop[12] = (89, 122, 160)              # highlight strip
+    crop[4:10, :4] = (10, 154, 227)        # a sliver of real fill
+    assert perceive._bar_fill(crop, ours=True) < 0.1
+
+
+def test_tower_filter_does_not_kill_a_flashing_tower():
+    f = perceive.TowerFilter()
+    for v in (0.5, 0.0, 0.0, 0.5, 0.0, 0.5, 0.5):   # hit flashes read as empty
+        out = f.update([1.0, v, 1.0])
+    assert out[1] == 0.5 and f.destroyed() == [False, False]

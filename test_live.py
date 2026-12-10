@@ -276,3 +276,13 @@ def test_every_deck_card_has_a_hand_template():
     import perceive
     from cards import BY_ID
     assert {BY_ID[c].name for c in DECK} <= set(perceive.load_templates())
+
+
+def test_detections_on_rubble_are_dropped():
+    from cards import BY_NAME
+    from state import Unit
+    rubble = Unit(card_id=BY_NAME["Mini P.E.K.K.A"].id, team=-1, x=3.0, y=6.2, hp_frac=1.0)
+    real = Unit(card_id=BY_NAME["Giant"].id, team=-1, x=14.0, y=12.0, hp_frac=1.0)
+    kept = live.off_rubble([rubble, real], enemy_down=[True, False], own_down=[False, False])
+    assert kept == [real]
+    assert live.off_rubble([rubble], [False, False], [False, False]) == [rubble]
