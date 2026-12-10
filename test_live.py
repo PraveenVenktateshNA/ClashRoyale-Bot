@@ -14,6 +14,8 @@ FIX = pathlib.Path(__file__).parent / "fixtures"
 
 
 def load(name, size=None):
+    if not (FIX / name).exists():
+        pytest.skip("fixture screenshots are kept out of git (they show player names)")
     img = cv2.cvtColor(cv2.imread(str(FIX / name)), cv2.COLOR_BGR2RGB)
     return cv2.resize(img, size, interpolation=cv2.INTER_AREA) if size else img
 

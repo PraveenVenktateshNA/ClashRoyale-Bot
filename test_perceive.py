@@ -28,6 +28,8 @@ TRUTH = {"our": [0.0, 548/1400, 1851/2400], "enemy": [1.0, 1.0, 1.0]}
 
 @pytest.fixture(scope="module")
 def frame():
+    if not FIX.exists():
+        pytest.skip("fixture screenshots are kept out of git (they show player names)")
     return np.asarray(Image.open(FIX).convert("RGB"))
 
 
@@ -185,6 +187,8 @@ def test_perceive_carries_the_opponent_model_across_frames(frame):
 def _fix(name):
     import cv2, pathlib
     p = pathlib.Path(__file__).parent / "fixtures" / name
+    if not p.exists():
+        pytest.skip("fixture screenshots are kept out of git (they show player names)")
     return cv2.cvtColor(cv2.imread(str(p)), cv2.COLOR_BGR2RGB)
 
 
