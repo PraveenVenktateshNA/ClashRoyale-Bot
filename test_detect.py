@@ -147,3 +147,48 @@ def test_both_class_vocabularies_map_to_the_same_card():
         assert detect.CARD_OF[ours] == detect.CARD_OF[theirs] == BY_NAME[ours].id
     allowed = detect.allowed_classes()
     assert "Mini P.E.K.K.A" in allowed and "mini-pekka" in allowed
+
+
+# ------------------------------------------------------- team from badges
+
+def _badge_frame(colour):
+    img = np.full((896, 568, 3), (110, 170, 60), np.uint8)     # grass
+    if colour is not None:
+        img[188:202, 293:307] = colour                          # badge above
+        img[192:198, 298:302] = (255, 255, 255)                 # level digit
+    return img
+
+
+def test_red_badge_means_enemy():
+    assert detect.team_by_badge(_badge_frame((185, 40, 85)), (280, 205, 320, 255)) == -1
+
+
+def test_blue_badge_means_ours():
+    assert detect.team_by_badge(_badge_frame((45, 150, 230)), (280, 205, 320, 255)) == +1
+
+
+def test_no_badge_means_ours():
+    """Our units only show a badge once damaged; the enemy's always do."""
+    assert detect.team_by_badge(_badge_frame(None), (280, 205, 320, 255)) == +1
+
+
+def test_badge_rule_on_hand_labelled_match():
+    """Measured against the hand-labelled sides of match 7 (session frames are
+    local only, so this skips on a fresh clone)."""
+    import json, pathlib
+    from PIL import Image
+    import label
+    root = pathlib.Path(__file__).parent
+    ses = root / "sessions" / "20261202-235752"
+    if not ses.exists():
+        pytest.skip("session frames are kept out of git")
+    gt = json.loads((root / "labels" / "20261202-235752_match_07.json").read_text())
+    right = total = 0
+    for f, units in gt.items():
+        if not units:
+            continue
+        crop = label.model_crop(np.asarray(Image.open(ses / f).convert("RGB")))
+        for u in units:
+            right += detect.team_by_badge(crop, u["box"]) == u["team"]
+            total += 1
+    assert total == 158 and right / total >= 0.85, f"{right}/{total}"
