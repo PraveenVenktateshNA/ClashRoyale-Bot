@@ -48,7 +48,12 @@ MAX_CANDIDATES = 8
 # A spell must beat holding by at least this much. Live on 2026-12-10 it cast
 # Arrows at gains of 0.000, 0.008 and 0.02 -- noise, and 3 elixir gone each
 # time -- while the casts that paid off scored 0.19-0.29.
-SPELL_MIN_GAIN = 0.05      # widest the scripted bot ever proposes, measured
+SPELL_MIN_GAIN = 0.05
+# The rollout only sees HORIZON seconds, so a play that pays off later (a
+# Giant from behind the king, support placed behind a tower) always loses to
+# one that hits something now -- the root of the bridge spam. The rules'
+# own score, which knows card roles, breaks near-ties in its favour.
+RULE_PRIOR = 0.04      # widest the scripted bot ever proposes, measured
 BUDGET_MS = 150.0       # anytime cap; CR's own deploy delay is ~1000ms
 CROWN_WEIGHT = 2.0      # a tower *destroyed* is worth more than a tower at 1%
 MATERIAL_WEIGHT = 0.35  # credit for units alive and advanced, see _material
@@ -166,6 +171,7 @@ def plan(sim: Sim, team: int, horizon: float = HORIZON, n_rollouts: int = 1,
     # placements. It is evaluated first so the budget can never skip it.
     hold = score(NOOP)
     best, best_v, tried = None, hold, 1
+    best_adj = hold
 
     for c in cands:
         if (time.perf_counter() - t0) * 1e3 > budget_ms:
@@ -174,8 +180,9 @@ def plan(sim: Sim, team: int, horizon: float = HORIZON, n_rollouts: int = 1,
         tried += 1
         if IS_SPELL[c.card_id] and v - hold < SPELL_MIN_GAIN:
             continue
-        if v > best_v:
-            best, best_v = c, v
+        adj = v + (0.0 if IS_SPELL[c.card_id] else RULE_PRIOR * c.score)
+        if v > hold and adj > best_adj:    # still has to beat doing nothing
+            best, best_v, best_adj = c, v, adj
 
     ms = (time.perf_counter() - t0) * 1e3
     if best is None:
