@@ -6,3 +6,6 @@ replay*.html
 sessions/
 models/*.pt
 data/
+.DS_Store
+models/hf/
+models/finetune/
