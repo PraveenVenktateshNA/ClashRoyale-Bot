@@ -32,7 +32,8 @@ from state import (ARENA_H, ARENA_W, DEPLOY_DELAY, ELIXIR_MAX, MATCH_LENGTH,
                    elixir_rate, ELIXIR_PERIOD_1X)
 
 TICK = 0.1                 # seconds per simulation step
-SPELL_RADIUS = 2.5         # tiles; Arrows/Fireball are both roughly this
+SPELL_RADIUS = 2.5         # tiles; Fireball (wiki: area 2.5)
+SPELL_RADII = {"Arrows": 3.5, "Fireball": 2.5}   # wiki, Dec 2026
 BRIDGE_X = (3.0, 14.0)     # the two crossings
 RIVER_Y = 15.5
 AGGRO_RANGE = 5.5          # how far a unit will deviate to attack something
@@ -348,7 +349,7 @@ class Sim:
         for e in self.entities:
             if e.team == team or not e.alive:
                 continue
-            if np.hypot(e.x - x, e.y - y) <= SPELL_RADIUS:
+            if np.hypot(e.x - x, e.y - y) <= SPELL_RADII.get(BY_ID[card_id].name, SPELL_RADIUS):
                 # Spells do reduced damage to crown towers in the real game.
                 e.hp -= dmg * (0.35 if e.is_tower else 1.0)
 

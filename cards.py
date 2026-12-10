@@ -81,18 +81,21 @@ class Card:
         return STARTING_LEVEL[self.rarity]
 
 
+# Stats checked against the Clash Royale wiki (Dec 2026): its level-11
+# values scaled by 1.1^(level-11) to each card's starting level. Speeds keep
+# this project's scale, where Medium (60) = 0.8 tiles/s.
 # fmt: off
 CARDS = [
     # --- Training Camp (arena 0) -------------------------------------------
     #     id  name            cost  kind          rarity         cnt   hp  dmg   air  isair spd  rng  hitspd
     Card(  0, "Knight",          3, Kind.TROOP,    Rarity.COMMON,  1,  690,  75, False, False, 0.8, 0.8, 1.2),
-    Card(  1, "Archers",         3, Kind.TROOP,    Rarity.COMMON,  2,  125,  42,  True, False, 0.8, 5.0, 1.2),
+    Card(  1, "Archers",         3, Kind.TROOP,    Rarity.COMMON,  2,  117,  43,  True, False, 0.8, 5.0, 0.9),
     Card(  2, "Arrows",          3, Kind.SPELL,    Rarity.COMMON,  0,    0, 144,  True, False, 0.0, 0.0, 0.0),
-    Card(  3, "Giant",           5, Kind.TROOP,    Rarity.RARE,    1, 2000, 126, False, False, 0.6, 0.8, 1.5),
+    Card(  3, "Giant",           5, Kind.TROOP,    Rarity.RARE,    1, 1851, 118, False, False, 0.6, 1.2, 1.5),
     Card(  4, "Musketeer",       4, Kind.TROOP,    Rarity.RARE,    1,  340, 103,  True, False, 0.8, 6.0, 1.0),
-    Card(  5, "Mini P.E.K.K.A",  4, Kind.TROOP,    Rarity.RARE,    1,  600, 325, False, False, 1.0, 0.8, 1.8),
+    Card(  5, "Mini P.E.K.K.A",  4, Kind.TROOP,    Rarity.RARE,    1,  648, 352, False, False, 1.2, 0.8, 1.6),
     Card(  6, "Fireball",        4, Kind.SPELL,    Rarity.RARE,    0,    0, 325,  True, False, 0.0, 0.0, 0.0),
-    Card(  7, "Minions",         3, Kind.TROOP,    Rarity.COMMON,  3,   90,  40,  True,  True, 1.2, 1.6, 1.0),
+    Card(  7, "Minions",         3, Kind.TROOP,    Rarity.COMMON,  3,   89,  41,  True,  True, 1.2, 2.5, 1.2),
     # --- Arena 1, Goblin Stadium ------------------------------------------
     Card(  8, "Spear Goblins",   2, Kind.TROOP,    Rarity.COMMON,  3,   52,  24,  True, False, 1.2, 5.0, 1.3, 0.0, 1),
     Card(  9, "Goblins",         2, Kind.TROOP,    Rarity.COMMON,  4,   79,  47, False, False, 1.2, 0.8, 1.1, 0.0, 1),

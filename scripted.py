@@ -23,7 +23,7 @@ import numpy as np
 from cards import BY_ID, COSTS, IS_BUILDING, IS_SPELL, damage, max_hp
 from state import (ARENA_H, ARENA_W, ELIXIR_MAX, NOOP, OWN_HALF_MIN_Y, State,
                    encode_action)
-from sim import SPELL_RADIUS
+from sim import SPELL_RADII, SPELL_RADIUS
 
 # Tunables. These are the bot's "personality" and the obvious thing to sweep
 # once it can be measured against itself.
@@ -35,6 +35,37 @@ PLAY_THRESHOLD = 0.35   # below this score, hold elixir instead
 BRIDGE_X = (3, 14)
 MY_TOWER_Y = 25
 DEFEND_LINE = 16        # enemy units past this (in our frame) are on our half
+KING_X = 9
+BEHIND_KING_Y = 29      # a Giant dropped here walks the whole lane: elixir to back it up
+MELEE_REACH = 2.5       # a ranged unit placed closer than this to an enemy melee unit
+                        # is in the fight it should be shooting into
+
+# What each card IS. Placement and counters follow from the role, which is
+# what a player means by knowing a card: a Musketeer shoots from behind, a
+# Mini P.E.K.K.A hits whatever is in front of it, a Giant only wants towers.
+ROLE = {
+    "Giant": "tank", "Knight": "mini-tank", "Mini P.E.K.K.A": "melee-dps",
+    "Musketeer": "ranged", "Archers": "ranged", "Spear Goblins": "ranged",
+    "Minions": "air", "Goblins": "swarm",
+    "Goblin Hut": "building", "Goblin Cage": "building",
+    "Arrows": "spell", "Fireball": "spell",
+}
+
+# Hard counters: (our card, their card) -> bonus on top of the generic rules.
+# Arena 1 card knowledge, written down once. Negative means "don't".
+COUNTER = {
+    ("Mini P.E.K.K.A", "Giant"): 0.6, ("Mini P.E.K.K.A", "Knight"): 0.3,
+    ("Mini P.E.K.K.A", "Mini P.E.K.K.A"): 0.2, ("Mini P.E.K.K.A", "Minions"): -1.0,
+    ("Minions", "Giant"): 0.4, ("Minions", "Mini P.E.K.K.A"): 0.5,
+    ("Minions", "Knight"): 0.3, ("Minions", "Goblins"): 0.2,
+    ("Musketeer", "Minions"): 0.4, ("Musketeer", "Mini P.E.K.K.A"): 0.3,
+    ("Musketeer", "Knight"): 0.2, ("Musketeer", "Giant"): 0.2,
+    ("Archers", "Minions"): 0.4, ("Archers", "Goblins"): 0.2,
+    ("Archers", "Mini P.E.K.K.A"): 0.2, ("Archers", "Spear Goblins"): 0.1,
+    ("Knight", "Goblins"): 0.3, ("Knight", "Archers"): 0.3,
+    ("Knight", "Musketeer"): 0.3, ("Knight", "Spear Goblins"): 0.3,
+    ("Knight", "Minions"): -1.0, ("Giant", "Minions"): -1.0,
+}
 
 
 @dataclass
@@ -99,6 +130,9 @@ def _counter_quality(card_id: int, threat, st: State) -> float:
     if tcard.name == "Giant" and IS_BUILDING[card_id]:
         # A building distracts a Giant for its whole lifetime: great value.
         q += 0.4
+    q += COUNTER.get((card.name, tcard.name), 0.0)
+    if q <= 0:
+        return 0.0
     # Prefer not to answer a 2-elixir unit with a 5-elixir one.
     q -= 0.06 * max(0, COSTS[card_id] - COSTS[threat.card_id])
     return max(0.0, q)
@@ -112,11 +146,12 @@ def _spell_value(st: State, card_id: int):
     if not enemies:
         return None, 0.0
     dmg = damage(card_id, st.own_levels[card_id])
+    radius = SPELL_RADII.get(BY_ID[card_id].name, SPELL_RADIUS)
     best, best_val = None, 0.0
     for u in enemies:                   # candidate centres: on each enemy
         cx, cy = int(round(u.x)), int(round(u.y))
         hit = [o for o in enemies
-               if np.hypot(o.x - cx, o.y - cy) <= SPELL_RADIUS]
+               if np.hypot(o.x - cx, o.y - cy) <= radius]
         if len(hit) < SPELL_MIN_UNITS:
             continue
         val = 0.0
@@ -129,38 +164,99 @@ def _spell_value(st: State, card_id: int):
     return best, best_val
 
 
+def _is_melee(u) -> bool:
+    c = BY_ID[u.card_id]
+    return not c.is_air and c.range_tiles <= 1.5 and not IS_BUILDING[u.card_id]
+
+
+def _safe_for_ranged(x, y, st: State) -> bool:
+    """A ranged unit must not land inside an enemy melee unit's reach."""
+    return all(np.hypot(u.x - x, u.y - y) >= MELEE_REACH
+               for u in _enemies(st) if _is_melee(u))
+
+
+def _clip_tile(x, y):
+    return (int(np.clip(round(x), 1, ARENA_W - 2)),
+            int(np.clip(round(y), OWN_HALF_MIN_Y, ARENA_H - 2)))
+
+
 def _defensive_tiles(card_id: int, threat, st: State):
-    """Where to drop a counter. Ranged units go further back so they shoot
-    from behind the tank; melee goes right on top of it."""
+    """Where to drop a counter, by role.
+
+    melee     right on top of the threat, slightly in front of it
+    ranged    at its own range BEHIND the threat (towards our king), never
+              inside a melee unit's reach -- a Musketeer next to a Mini
+              P.E.K.K.A is a dead Musketeer
+    building  centre-ish, in front of the tower, to pull the push off the lane
+    """
     card = BY_ID[card_id]
-    x = int(np.clip(round(threat.x), 1, ARENA_W - 2))
+    role = ROLE.get(card.name, "melee-dps")
     if IS_BUILDING[card_id]:
-        # Centre-ish, in front of the tower, to pull the push off the lane.
+        x = int(np.clip(round(threat.x), 1, ARENA_W - 2))
         return [(int(np.clip(x + (2 if x < ARENA_W / 2 else -2), 1, ARENA_W - 2)),
                  max(OWN_HALF_MIN_Y, MY_TOWER_Y - 4))]
-    back = 4 if card.range_tiles >= 4.0 else 1
-    y = int(np.clip(round(threat.y) + back, OWN_HALF_MIN_Y, ARENA_H - 2))
-    tiles = [(x, y)]
-    if card.range_tiles >= 4.0:         # a second, safer option
-        tiles.append((x, int(np.clip(y + 2, OWN_HALF_MIN_Y, ARENA_H - 2))))
-    return tiles
+    if role in ("ranged",) or (role == "air" and card.range_tiles >= 2.0):
+        r = max(2.5, card.range_tiles - 0.5)
+        tiles = []
+        for dx in (0.0, -2.0, 2.0):
+            dy = np.sqrt(max(r * r - dx * dx, 1.0))
+            t = _clip_tile(threat.x + dx, threat.y + dy)
+            if _safe_for_ranged(*t, st) and t not in tiles:
+                tiles.append(t)
+        return tiles or [_clip_tile(threat.x, min(ARENA_H - 2, threat.y + r + 2))]
+    return [_clip_tile(threat.x, threat.y + 1)]
+
+
+def _push_lane(st: State) -> int:
+    """0 = left, 1 = right. The weaker enemy tower, unless it is clearly
+    better defended; ties go to where our own troops already are, then to
+    the lane with fewer enemies -- never a fixed default."""
+    et = st.enemy_towers
+    if abs(et[0] - et[1]) > 0.1:
+        return 0 if et[0] < et[1] else 1
+    mid = ARENA_W / 2
+    ours = [sum(1 for u in _allies(st) if (u.x < mid) == (lane == 0)) for lane in (0, 1)]
+    if ours[0] != ours[1]:
+        return 0 if ours[0] > ours[1] else 1
+    theirs = [sum(1 for u in _enemies(st) if (u.x < mid) == (lane == 0)) for lane in (0, 1)]
+    if theirs[0] != theirs[1]:
+        return 0 if theirs[0] < theirs[1] else 1
+    return int(st.t // 30) % 2          # alternate rather than always left
+
+
+def _lane_defenders(st: State, lane: int) -> int:
+    mid = ARENA_W / 2
+    return sum(1 for u in _enemies(st)
+               if (u.x < mid) == (lane == 0) and u.y < DEFEND_LINE)
 
 
 def _push_tiles(card_id: int, st: State):
-    """Offence: tanks at the bridge, support behind them, in the lane whose
-    enemy tower is already weakest."""
+    """Offence, by role.
+
+    tank      at the bridge for pressure, or behind the king tower so the
+              push builds while it walks (the planner weighs both)
+    support   behind our own tank if there is one; ranged support otherwise
+              starts behind our princess tower, not alone at the bridge
+    melee     at the bridge only into an undefended lane
+    """
     card = BY_ID[card_id]
-    weakest = 0 if st.enemy_towers[0] <= st.enemy_towers[1] else 1
-    bx = BRIDGE_X[weakest]
+    role = ROLE.get(card.name, "melee-dps")
+    lane = _push_lane(st)
+    bx = BRIDGE_X[lane]
     if IS_BUILDING[card_id]:
         return [(bx, max(OWN_HALF_MIN_Y, MY_TOWER_Y - 3))]
-    if card.name == "Giant":
-        return [(bx, OWN_HALF_MIN_Y)]
-    tank = next((u for u in _allies(st) if BY_ID[u.card_id].name == "Giant"),
-                None)
+    if role == "tank":
+        return [(bx, OWN_HALF_MIN_Y), (KING_X, BEHIND_KING_Y)]
+    tank = next((u for u in _allies(st) if ROLE.get(BY_ID[u.card_id].name) == "tank"), None)
     if tank is not None:                # follow the tank
-        return [(int(np.clip(round(tank.x), 1, ARENA_W - 2)),
-                 int(np.clip(round(tank.y) + 3, OWN_HALF_MIN_Y, ARENA_H - 2)))]
+        back = 3 if role in ("ranged", "air") else 1
+        t = _clip_tile(tank.x, tank.y + back)
+        if role != "ranged" or _safe_for_ranged(*t, st):
+            return [t]
+    if role == "ranged":
+        return [(bx, MY_TOWER_Y + 2)]
+    if _lane_defenders(st, lane) >= 2:
+        return []                       # don't feed a lone troop into a defended lane
     return [(bx, OWN_HALF_MIN_Y)]
 
 
