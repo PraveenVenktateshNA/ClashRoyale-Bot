@@ -192,3 +192,23 @@ def test_badge_rule_on_hand_labelled_match():
             right += detect.team_by_badge(crop, u["box"]) == u["team"]
             total += 1
     assert total == 158 and right / total >= 0.85, f"{right}/{total}"
+
+
+def test_side_tracker_outvotes_a_single_wrong_frame():
+    from state import Unit
+    tr = detect.SideTracker()
+    giant = BY_NAME["Giant"].id
+    seq = [-1, -1, +1, -1, +1, -1]          # badge misses on an enemy Giant
+    for i, team in enumerate(seq):
+        out = tr.update([Unit(card_id=giant, team=team, x=14.0, y=18.0 + 0.3 * i, hp_frac=1.0)])
+        if i >= 2:
+            assert out[0].team == -1
+
+
+def test_side_tracker_does_not_merge_far_units():
+    from state import Unit
+    tr = detect.SideTracker()
+    k = BY_NAME["Knight"].id
+    tr.update([Unit(card_id=k, team=-1, x=3.0, y=10.0, hp_frac=1.0)])
+    out = tr.update([Unit(card_id=k, team=+1, x=14.0, y=25.0, hp_frac=1.0)])
+    assert out[0].team == +1

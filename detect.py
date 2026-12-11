@@ -214,6 +214,40 @@ def team_by_badge(small, box) -> int:
     return best[1] if best else +1
 
 
+class SideTracker:
+    """Smooth each unit's side over time: a unit never changes team.
+
+    The badge rule is right ~90% of the time on single frames, but its misses
+    are scattered -- an enemy Giant read -1, +1, -1 on consecutive frames --
+    so each detection is matched to the nearest unit of the previous frame
+    (within MATCH tiles) and takes the majority of that track's last VOTES
+    readings. A new unit starts with its own reading."""
+    MATCH = 2.0
+    VOTES = 7
+
+    def __init__(self):
+        self.tracks = []        # [{"x","y","votes":[..]}]
+
+    def update(self, units):
+        used, new_tracks, out = set(), [], []
+        for u in units:
+            best, bd = None, self.MATCH
+            for i, t in enumerate(self.tracks):
+                d = float(np.hypot(t["x"] - u.x, t["y"] - u.y))
+                if i not in used and d <= bd:
+                    best, bd = i, d
+            votes = ([] if best is None else self.tracks[best]["votes"]) + [u.team]
+            votes = votes[-self.VOTES:]
+            if best is not None:
+                used.add(best)
+            new_tracks.append({"x": u.x, "y": u.y, "votes": votes})
+            team = 1 if sum(votes) >= 0 else -1
+            out.append(Unit(card_id=u.card_id, team=team, x=u.x, y=u.y,
+                            hp_frac=u.hp_frac))
+        self.tracks = new_tracks
+        return out
+
+
 def team_by_half(ty: float) -> int:
     """+1 (ours) in the bottom half, -1 (theirs) in the top.
 

@@ -157,10 +157,12 @@ def decide(img, t: float, enemy: OpponentModel, own_levels, units=None, towers=N
     st = perceive.perceive(img, planning_time(t), own_levels=own_levels,
                            king_level=KING_LEVEL, enemy=enemy)
     units = list(units or [])
-    if towers is not None:              # (own TowerFilter, enemy TowerFilter)
+    if towers is not None:              # (own TowerFilter, enemy TowerFilter[, SideTracker])
         st.own_towers = towers[0].update(st.own_towers)
         st.enemy_towers = towers[1].update(st.enemy_towers)
         units = off_rubble(units, towers[1].destroyed(), towers[0].destroyed())
+        if len(towers) > 2:
+            units = towers[2].update(units)
     st.units = units
     p = plan.plan(Sim.from_state(st, deck=DECK), +1) if st.hand else None
     blind = None
@@ -324,7 +326,8 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                     last_match_seen = now
                     if not in_match:
                         in_match, t0, enemy, last_tick = True, now, OpponentModel(), now
-                        towers = (perceive.TowerFilter(), perceive.TowerFilter())
+                        towers = (perceive.TowerFilter(), perceive.TowerFilter()) + \
+                            ((detect.SideTracker(),) if detect_fn else ())
                         rec.event("match_start", n=played + 1,
                                   video=str(s.parts[-1].name), video_s=round(now - s.started, 2))
                         say(f"\n== match {played + 1} started")
