@@ -136,7 +136,9 @@ def test_pushes_when_full_and_unthreatened():
     st = board([GIANT, KNIGHT, ARCHERS, ARROWS], elixir=ELIXIR_MAX)
     pick = chosen(st)
     assert pick is not None and pick[0] == GIANT, "full elixir, empty board"
-    assert pick[2] == OWN_HALF_MIN_Y, "tank belongs at the bridge"
+    # Both are real Giant pushes: at the bridge for pressure, or from the back
+    # of the lane so support can be built behind it (full elixir prefers back).
+    assert pick[2] in (OWN_HALF_MIN_Y, scripted.BEHIND_KING_Y), "a Giant push"
 
 
 def test_does_not_push_while_defending():
@@ -181,3 +183,35 @@ def test_wilson_interval_is_sane():
     assert p == 0.5 and lo < 0.5 < hi
     assert wilson(20, 20)[1] > 0.8, "20/20 should have a high lower bound"
     assert wilson(0, 0) == (0.0, 0.0, 0.0)
+
+
+def test_giant_is_never_a_defensive_counter():
+    from cards import BY_NAME
+    from state import State, Unit
+    st = State(t=60.0, own_elixir=10.0, hand=[BY_NAME["Giant"].id])
+    threat = Unit(card_id=BY_NAME["Knight"].id, team=-1, x=3.0, y=20.0, hp_frac=1.0)
+    assert scripted._counter_quality(BY_NAME["Giant"].id, threat, st) == 0.0
+
+
+def test_arrows_beat_a_troop_on_a_goblin_swarm():
+    from cards import BY_NAME
+    from state import State, Unit
+    gob = BY_NAME["Goblins"].id
+    units = [Unit(card_id=gob, team=-1, x=3.0 + 0.5 * i, y=19.0, hp_frac=1.0) for i in range(4)]
+    st = State(t=60.0, own_elixir=6.0, units=units,
+               hand=[BY_NAME["Arrows"].id, BY_NAME["Minions"].id,
+                     BY_NAME["Knight"].id, BY_NAME["Musketeer"].id])
+    best = scripted.decide(st)
+    assert best is not None and best.card_id == BY_NAME["Arrows"].id, best
+
+
+def test_support_follows_our_giant():
+    from cards import BY_NAME
+    from state import State, Unit
+    giant = Unit(card_id=BY_NAME["Giant"].id, team=+1, x=3.0, y=15.0, hp_frac=1.0)
+    st = State(t=60.0, own_elixir=6.0, units=[giant],
+               hand=[BY_NAME["Musketeer"].id, BY_NAME["Knight"].id,
+                     BY_NAME["Archers"].id, BY_NAME["Minions"].id])
+    best = scripted.decide(st)
+    assert best is not None and best.why == "support the Giant", best
+    assert best.y > giant.y, "support goes behind the Giant"

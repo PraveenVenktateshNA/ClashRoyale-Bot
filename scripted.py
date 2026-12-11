@@ -114,6 +114,8 @@ def _counter_quality(card_id: int, threat, st: State) -> float:
     and the part a data-derived counter table later replaces (ROADMAP Phase 2,
     the Kaggle battle logs)."""
     card, tcard = BY_ID[card_id], BY_ID[threat.card_id]
+    if ROLE.get(card.name) == "tank":
+        return 0.0                      # a Giant walks past troops: it cannot defend
     if tcard.is_air and not card.hits_air:
         return 0.0                      # cannot touch it at all
     q = 0.5
@@ -246,7 +248,7 @@ def _push_tiles(card_id: int, st: State):
     if IS_BUILDING[card_id]:
         return [(bx, max(OWN_HALF_MIN_Y, MY_TOWER_Y - 3))]
     if role == "tank":
-        return [(bx, OWN_HALF_MIN_Y), (KING_X, BEHIND_KING_Y)]
+        return [(bx, OWN_HALF_MIN_Y), (bx, BEHIND_KING_Y)]   # bridge, or the back of the same lane
     tank = next((u for u in _allies(st) if ROLE.get(BY_ID[u.card_id].name) == "tank"), None)
     if tank is not None:                # follow the tank
         back = 3 if role in ("ranged", "air") else 1
@@ -258,6 +260,23 @@ def _push_tiles(card_id: int, st: State):
     if _lane_defenders(st, lane) >= 2:
         return []                       # don't feed a lone troop into a defended lane
     return [(bx, OWN_HALF_MIN_Y)]
+
+
+SWARM_MIN = 3           # this many small units bunched together: spell them
+
+
+def _small_units_near(st: State, tile, radius=3.0):
+    """Enemy units with a few hundred HP or less near a tile: the swarm a
+    spell answers better than any troop (Goblins, Spear Goblins, Minions)."""
+    return sum(1 for u in _enemies(st)
+               if max_hp(u.card_id, u.level) <= 300
+               and np.hypot(u.x - tile[0], u.y - tile[1]) <= radius)
+
+
+def _our_tank_advancing(st: State) -> bool:
+    """Our Giant is on the field and has not been stopped yet: back it up."""
+    return any(ROLE.get(BY_ID[u.card_id].name) == "tank" and u.hp_frac > 0.3
+               for u in _allies(st))
 
 
 def candidates(st: State):
@@ -276,9 +295,12 @@ def candidates(st: State):
         if IS_SPELL[card_id]:
             tile, value = _spell_value(st, card_id)
             if tile is not None and value >= SPELL_MIN_VALUE:
+                n_small = _small_units_near(st, tile)
+                bonus = 0.35 if n_small >= SWARM_MIN else 0.0
                 out.append(Candidate(card_id, tile[0], tile[1],
-                                     0.45 + 0.3 * min(value, 3.0),
-                                     f"spell value {value:.1f}"))
+                                     0.45 + 0.3 * min(value, 3.0) + bonus,
+                                     f"spell value {value:.1f}"
+                                     + (f", swarm of {n_small}" if bonus else "")))
             continue
 
         if threat is not None:
@@ -292,14 +314,23 @@ def candidates(st: State):
                                          f"counter {BY_ID[threat.card_id].name} "
                                          f"(q={q:.2f}, urg={urgency:.2f})"))
 
-        if pushing:
+        role = ROLE.get(BY_ID[card_id].name)
+        tank_up = _our_tank_advancing(st)
+        if pushing or (tank_up and role in ("ranged", "air", "melee-dps", "mini-tank")):
             for (x, y) in _push_tiles(card_id, st):
                 score = 0.4 + 0.05 * COSTS[card_id]   # commit the big stuff
-                if BY_ID[card_id].name == "Giant":
+                why = "push"
+                if role == "tank":
                     score += 0.25
-                if spare < RESERVE:
+                    if y >= BEHIND_KING_Y and st.own_elixir >= PUSH_AT and threat is None:
+                        score += 0.2            # full elixir, quiet board: build it up
+                        why = "push: Giant from the back"
+                elif tank_up:
+                    score += 0.3                # support our Giant
+                    why = "support the Giant"
+                if spare < RESERVE and not tank_up:
                     score -= 0.2
-                out.append(Candidate(card_id, x, y, score, "push"))
+                out.append(Candidate(card_id, x, y, score, why))
 
     return [c for c in out if mask[c.action]]
 
