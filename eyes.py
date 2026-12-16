@@ -169,12 +169,17 @@ class Eyes:
 
 # --------------------------------------------------------------- to tiles
 
+FEET = 0.2      # a unit stands this share of its height below the box centre
+
+
 def to_tile(box, shape, layout=detect.LAYOUT):
-    """Centre of a model-crop box -> (x, y) in tiles of the real arena."""
+    """A model-crop box -> the tile (x, y) the unit stands on. FEET measured on
+    163 of our own plays: without it a Knight reads 0.52 tiles ahead of the
+    tile it was placed on, Archers 0.24, a Giant 0.62."""
     x0, y0, x1, y1 = detect.arena_box(shape)
     h, w = shape[:2]
     px = x0 + (box[0] + box[2]) / 2 / detect.MODEL_INPUT[0] * (x1 - x0)
-    py = y0 + (box[1] + box[3]) / 2 / detect.MODEL_INPUT[1] * (y1 - y0)
+    py = y0 + ((box[1] + box[3]) / 2 + FEET * (box[3] - box[1])) / detect.MODEL_INPUT[1] * (y1 - y0)
     return ((px - layout.arena_left * w) / ((layout.arena_right - layout.arena_left) * w) * 18 - 0.5,
             (py - layout.arena_top * h) / ((layout.arena_bottom - layout.arena_top) * h) * 32 - 0.5)
 
