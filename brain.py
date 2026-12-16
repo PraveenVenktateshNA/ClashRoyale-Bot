@@ -17,8 +17,8 @@ from dataclasses import dataclass
 import numpy as np
 
 import scripted
-from cards import BY_ID, CARDS, COSTS, IS_SPELL, Kind
-from engine import Engine
+from cards import BY_ID, CARDS, COSTS, IS_SPELL, LEVEL_SCALE, Kind
+from engine import KING_HP, PRINCESS_HP, Engine
 from state import ARENA_H, ELIXIR_MAX, NOOP, State, decode_action, encode_action
 
 HORIZON = 10.0          # seconds; a push from the bridge has landed by then
@@ -28,6 +28,8 @@ KEEP = 10               # ideas that get tried in every world
 PLAY_MIN_GAIN = 0.0
 BUDGET_MS = 200.0
 CROWN_WEIGHT = 1.5
+DANGER_WEIGHT = 0.0     # tried at 0.5: won only 39% of 160 duels against 0 (32-47%)
+DANGER_SECONDS = 7.0
 BOARD_WEIGHT = 0.35     # a full-health unit is worth its elixir cost, see value()
 SPELL_MIN_GAIN = 0.03
 RULE_PRIOR = 0.03       # breaks near-ties towards what the card rules prefer
@@ -54,12 +56,33 @@ def value(e: Engine, team=+1) -> float:
     v += CROWN_WEIGHT * (sum(f <= 0 for f in theirs[:2]) - sum(f <= 0 for f in mine[:2]))
     v += 3 * CROWN_WEIGHT * ((theirs[2] <= 0) - (mine[2] <= 0))
     board = e.elixir(team) - e.elixir(-team)
+    danger = 0.0
     for cid, tm, x, y, hp in e.units():
         c = BY_ID[cid]
+        if DANGER_WEIGHT and c.hit_speed > 0:
+            danger += (1 if tm == team else -1) * _danger(e, c, tm, x, y, hp)
         adv = (ARENA_H - 1 - y if tm == +1 else y) / (ARENA_H - 1)
         w = c.cost / max(1, c.count) * (0.25 + 0.75 * hp) * (0.75 + 0.5 * adv)
         board += w if tm == team else -w
-    return v + BOARD_WEIGHT * board / ELIXIR_MAX
+    return v + BOARD_WEIGHT * board / ELIXIR_MAX + DANGER_WEIGHT * danger
+
+
+def _danger(e, c, tm, x, y, hp):
+    """Share of a tower this unit would still take: its damage over the next
+    DANGER_SECONDS once in reach, less the walk. A look-ahead that stops with a
+    Giant two tiles from our tower must not call that position fine."""
+    k = 1 if tm == +1 else 0                        # whose towers it attacks
+    left, right, king = e.towers(-tm)
+    yt = 6.0 if tm == +1 else 25.0
+    lane = left if x < 9 else right
+    tx, ty, frac = (3.0 if x < 9 else 14.0, yt, lane) if lane > 0 else (8.5, 1.0 if tm == +1 else 30.0, king)
+    d = max(0.0, float(np.hypot(x - tx, y - ty)) - c.range_tiles - 1.5)
+    secs = DANGER_SECONDS * min(1.0, 2 * hp) - d / max(0.5, c.speed or 0.5)
+    if secs <= 0 or frac <= 0:
+        return 0.0
+    dmg = c.damage * LEVEL_SCALE ** (e.levels[tm][c.id] - c.start_level)
+    hp_tower = (PRINCESS_HP if lane > 0 else KING_HP)[e.king_level[k] - 1]
+    return min(frac, dmg * secs / c.hit_speed / hp_tower)
 
 
 # --------------------------------------------------------------- the unseen
@@ -229,7 +252,16 @@ def search_policy(e: Engine, team, fair=True, n_worlds=WORLDS, **kw):
 
 def _one(job):
     p1, p2, i, seed0, every, match = job
-    e = Engine.new(seed=seed0 + i // 2, **match)
+    s = seed0 + i // 2
+    if match.get("deck") == "random":       # both sides get decks we actually meet
+        rng = np.random.default_rng(s)
+        d = [[_POOL[k] for k in rng.choice(len(_POOL), 8, replace=False)] for _ in range(2)]
+        match = {**match, "deck": d[0], "enemy_deck": d[1]}
+        a = [min(16, c.start_level + 3) for c in CARDS]
+        match.update(levels=a, enemy_levels=a, king_level=4)
+        if i % 2:                           # swap the decks along with the players
+            match["deck"], match["enemy_deck"] = d[1], d[0]
+    e = Engine.new(seed=s, **match)
     a, b = (p1, p2) if i % 2 == 0 else (p2, p1)
     while not e.over:
         e.advance(every, a(e, +1), b(e, -1))

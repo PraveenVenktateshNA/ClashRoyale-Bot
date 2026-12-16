@@ -51,6 +51,27 @@ ROLE = {
     "Arrows": "spell", "Fireball": "spell",
 }
 
+
+def _role(c):
+    """The same idea for every other card, read off its stats."""
+    if IS_SPELL[c.id]:
+        return "spell"
+    if IS_BUILDING[c.id]:
+        return "building"
+    if c.buildings_only:
+        return "tank" if max_hp(c.id, 11) >= 2500 else "melee-dps"
+    if c.is_air:
+        return "air"
+    if c.range_tiles >= 3:
+        return "ranged"
+    if c.count >= 3:
+        return "swarm"
+    return "mini-tank" if max_hp(c.id, 11) >= 1500 else "melee-dps"
+
+
+for _c in BY_ID.values():
+    ROLE.setdefault(_c.name, _role(_c))
+
 # Hard counters: (our card, their card) -> bonus on top of the generic rules.
 # Arena 1 card knowledge, written down once. Negative means "don't".
 COUNTER = {
@@ -114,8 +135,8 @@ def _counter_quality(card_id: int, threat, st: State) -> float:
     and the part a data-derived counter table later replaces (ROADMAP Phase 2,
     the Kaggle battle logs)."""
     card, tcard = BY_ID[card_id], BY_ID[threat.card_id]
-    if ROLE.get(card.name) == "tank":
-        return 0.0                      # a Giant walks past troops: it cannot defend
+    if card.buildings_only:
+        return 0.0                      # a Giant or Hog walks past troops: it cannot defend
     if tcard.is_air and not card.hits_air:
         return 0.0                      # cannot touch it at all
     q = 0.5
@@ -124,12 +145,15 @@ def _counter_quality(card_id: int, threat, st: State) -> float:
     # Swarms want splash; tanks want single-target burst.
     threat_hp = max_hp(threat.card_id, threat.level) * threat.hp_frac
     if tcard.count >= 3:
+        q += 0.4 if card.splash else 0.0
         q += 0.45 if IS_SPELL[card_id] else 0.0
         q -= 0.15 if card.range_tiles <= 1.0 and not IS_SPELL[card_id] else 0.0
     if threat_hp > 1200 and not IS_SPELL[card_id]:
         dps = damage(card_id, st.own_levels[card_id]) / max(card.hit_speed, 0.1)
         q += min(0.5, dps / 400.0)      # Mini P.E.K.K.A shines here
-    if tcard.name == "Giant" and IS_BUILDING[card_id]:
+    if card.count >= 3 and tcard.splash:
+        q -= 0.3                        # a swarm into a Valkyrie or Bomber is a gift
+    if tcard.buildings_only and IS_BUILDING[card_id]:
         # A building distracts a Giant for its whole lifetime: great value.
         q += 0.4
     q += COUNTER.get((card.name, tcard.name), 0.0)

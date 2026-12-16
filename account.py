@@ -10,7 +10,8 @@ are not equally strong: the common has had two upgrades, the rare has had
 none. What matters is UPGRADE STEPS ABOVE THE CARD'S OWN STARTING LEVEL, which
 is what `steps()` reports and what the network is fed.
 
-Recorded 2026-11-03, Goblin Stadium (Arena 1), 0 trophies.
+Read from session 20261211-005658, where the game prints each card's level as
+it lands.
 Update this when cards are upgraded -- it is a fact about the account, not a
 tuning knob.
 """
@@ -21,21 +22,21 @@ from cards import (BY_NAME, CARDS, MAX_LEVEL, N_CARDS, START_LEVELS,
 # What the account owns, by name. These are raw in-game level numbers, the
 # ones printed on the card.
 MY_LEVELS = {
-    "Knight":          2,
-    "Archers":         3,
-    "Minions":         1,
-    "Arrows":          1,
-    "Fireball":        3,
+    "Knight":          3,
+    "Archers":         6,
+    "Minions":         4,
+    "Arrows":          6,
+    "Fireball":        6,
     "Giant":           3,
-    "Musketeer":       3,
-    "Mini P.E.K.K.A":  4,
+    "Musketeer":       6,
+    "Mini P.E.K.K.A":  6,
 }
 
 # King Tower level, which scales all three towers and is separate from card
 # levels. The two Princess ("Archer") towers share the King's level rather
 # than having their own, which is why one number covers all three.
-# Confirmed in-game 2026-11-03: King 1, Princess towers 1.
-KING_LEVEL = 1
+# Read off the tower badges in session 20261211-005658: King 4, princess 4.
+KING_LEVEL = 4
 
 # The deck in play. These eight are the Training Camp cards, which are a legal
 # deck on their own -- no Goblin Stadium unlocks needed.
@@ -45,7 +46,7 @@ assert len(DECK) == 8, "a Clash Royale deck is exactly 8 cards"
 
 
 def levels() -> list:
-    """-> a 12-long list of levels indexed by card id, as `Sim` and `State`
+    """-> a list of levels indexed by card id, as `Sim` and `State`
     want it. Cards we do not own sit at their starting level; they are not in
     the deck, so the value only matters if one is ever added."""
     out = list(START_LEVELS)
