@@ -27,6 +27,8 @@ REPLY_EVERY = 1.0       # seconds between decisions inside a rollout
 WORLDS = 3
 KEEP = 10               # ideas that get tried in every world
 PLAY_MIN_GAIN = 0.0
+USE_JUDGE = True
+JUDGE_SCALE, HAND_SHARE = 1.0, 0.3
 BUDGET_MS = 200.0
 CROWN_WEIGHT = 1.5
 DANGER_WEIGHT = 0.0     # tried at 0.5: won only 39% of 160 duels against 0 (32-47%)
@@ -117,7 +119,8 @@ def worlds(st: State, deck, n, rng, pending=(), enemy_king_level=None):
 
 # --------------------------------------------------------------- rollouts
 
-def rollout(base: Engine, action, horizon=HORIZON, team=+1):
+def play_out(base: Engine, action, horizon, team=+1):
+    """-> the position after `horizon` seconds of both sides playing on."""
     e = base.fork()
     a = action
     for _ in range(int(round(horizon / REPLY_EVERY))):
@@ -126,7 +129,29 @@ def rollout(base: Engine, action, horizon=HORIZON, team=+1):
         b = scripted.act(e.state_for(-team))
         e.advance(REPLY_EVERY, *((a, b) if team == +1 else (b, a)))
         a = scripted.act(e.state_for(team))
-    return value(e, team)
+    return e
+
+
+_judge = None
+
+
+def judge():
+    """The learned judge (judge.py), or None when there are no weights."""
+    global _judge
+    if _judge is None:
+        import judge as j
+        _judge = j.Judge() if USE_JUDGE and j.PATH.exists() else False
+    return _judge or None
+
+
+def score(ends, team=+1, use=None):
+    """Positions -> values. The learned judge and the hand-written score are
+    added: the judge knows what wins, the score is exact about crowns."""
+    hand = np.array([value(e, team) for e in ends])
+    j = judge() if use is None else use
+    if not j:
+        return hand
+    return JUDGE_SCALE * j(ends, team) + HAND_SHARE * hand
 
 
 @dataclass
@@ -147,18 +172,22 @@ def ideas(st: State, wide=True):
         out.setdefault(c.action, Idea(c.action, c.card_id, c.score, c.why))
     if wide:
         enemies = [u for u in st.units if u.team == -1]
+        per_card = []
         for cid in dict.fromkeys(st.hand):
             if COSTS[cid] > st.own_elixir:
                 continue
             if IS_SPELL[cid]:
                 # on each enemy, slightly ahead of it (it keeps walking), and the towers
-                tiles = {(int(round(u.x)), int(round(min(31, max(0, u.y + d))))) for u in enemies for d in (0, 1, 2)}
+                tiles = {(int(round(u.x)), int(round(min(31, max(0, u.y + d))))) for u in enemies for d in (0, 1.5)}
                 tiles |= {(x, y) for (x, y), hp in zip(((3, 6), (14, 6)), st.enemy_towers) if 0 < hp < 0.35}
             else:
                 tiles = BUILDING_TILES if BY_ID[cid].kind is Kind.BUILDING else TROOP_TILES
-            for x, y in tiles:
-                a = encode_action(cid, x, y)
-                out.setdefault(a, Idea(a, cid, 0.0, "search"))
+            per_card.append([(encode_action(cid, x, y), cid) for x, y in tiles])
+        # card by card in turn, so running out of time never skips a whole card
+        for k in range(max(map(len, per_card), default=0)):
+            for lst in per_card:
+                if k < len(lst):
+                    out.setdefault(lst[k][0], Idea(*lst[k], 0.0, "search"))
     return list(out.values())
 
 
@@ -201,7 +230,7 @@ def action_name(action):
     return "hold" if d is None else f"{BY_ID[d[0]].name} @{d[1]},{d[2]}"
 
 
-def choose(bases, st: State, team=+1, horizon=HORIZON, budget_ms=BUDGET_MS, wide=True, keep=KEEP):
+def choose(bases, st: State, team=+1, horizon=HORIZON, budget_ms=BUDGET_MS, wide=True, keep=KEEP, judge_with=None):
     """`bases`: one Engine per guessed world. -> Planned or None (nothing to play).
 
     Two rounds: every idea in one world, then the best `keep` in all of them.
@@ -211,23 +240,36 @@ def choose(bases, st: State, team=+1, horizon=HORIZON, budget_ms=BUDGET_MS, wide
         return None
     t0 = time.perf_counter()
     spent = lambda: (time.perf_counter() - t0) * 1e3
-    hold = [rollout(b, NOOP, horizon, team) for b in bases]
+    hold_ends = [play_out(b, NOOP, horizon, team) for b in bases]
     n = len(bases)
     ignores = _ignores_threat(st)
     prior = lambda c: (0.0 if IS_SPELL[c.card_id] else RULE_PRIOR * c.score) - IGNORE_COST * ignores(c)
-    first = []
+    ends, tried = [], []
     for c in cands:
-        if spent() > 0.6 * budget_ms and first:
+        if spent() > 0.55 * budget_ms and tried:
             break
-        first.append((rollout(bases[0], c.action, horizon, team) - hold[0], c))
+        ends.append(play_out(bases[0], c.action, horizon, team))
+        tried.append(c)
         n += 1
-    first.sort(key=lambda g: -(g[0] + prior(g[1])))
+    v = score(hold_ends + ends, team, judge_with)
+    hold = v[:len(bases)]
+    first = sorted(zip(v[len(bases):] - hold[0], tried), key=lambda g: -(g[0] + prior(g[1])))
+    more = {}
+    if len(bases) > 1:
+        ends, owner = [], []
+        for k, (_, c) in enumerate(first[:keep]):
+            if spent() > 0.9 * budget_ms:
+                break
+            for w, b in enumerate(bases[1:], 1):
+                ends.append(play_out(b, c.action, horizon, team))
+                owner.append((k, w))
+        n += len(ends)
+        if ends:
+            for (k, w), x in zip(owner, score(ends, team, judge_with)):
+                more.setdefault(k, []).append(x - hold[w])
     best, best_gain, best_adj, options = None, 0.0, 0.0, []
-    for g, c in first[:keep]:
-        if len(bases) > 1 and spent() <= budget_ms:
-            more = [rollout(b, c.action, horizon, team) - h for b, h in zip(bases[1:], hold[1:])]
-            g = float(np.mean([g] + more))
-            n += len(more)
+    for k, (g, c) in enumerate(first[:keep]):
+        g = float(np.mean([g] + more.get(k, [])))
         options.append([action_name(c.action), c.why, round(g, 4), round(c.score, 3)])
         if g <= (SPELL_MIN_GAIN if IS_SPELL[c.card_id] else PLAY_MIN_GAIN):
             continue

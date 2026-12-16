@@ -6,11 +6,12 @@ opponent's elixir only when nothing already explains it.
 """
 import numpy as np
 
-from cards import BY_ID, BY_NAME
+from cards import BY_ID, BY_NAME, COSTS
 
 SAME_PLAY_S, SAME_PLAY_TILES = 2.5, 4.5     # bodies of one card land together
 LOST_S, LOST_TILES = 5.0, 4.0               # a unit that vanished and came back
 REPLAY_S = 7.0                              # the same card cannot return this soon
+SLACK = 1.0
 RED_MIN = 3                                 # enemy badge readings before a play is believed
 DEPLOY_LINE = 15.5                          # they cannot place troops on our side
 
@@ -50,6 +51,11 @@ class PlayWatcher:
                 continue
             if k.red < RED_MIN:
                 continue                # a badge borrowed from a neighbour, perhaps
+            # Our estimate of their elixir is an upper bound (their spells go
+            # unseen), so a card they could not afford was not just played. Ask
+            # again next frame: by then a real one has settled its name.
+            if COSTS[u.card_id] > model.elixir + SLACK:
+                continue
             here = dict(card=u.card_id, x=u.x, y=u.y, t=t)
             why = self._explained(u, k, our_side_open)
             self.known[k.id] = here
