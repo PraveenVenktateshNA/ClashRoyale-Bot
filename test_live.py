@@ -8,7 +8,7 @@ import pytest
 
 import live
 from account import DECK, levels
-from state import MATCH_LENGTH, NOOP, OpponentModel, decode_action
+from state import NOOP, OpponentModel, decode_action
 
 FIX = pathlib.Path(__file__).parent / "fixtures"
 
@@ -64,12 +64,27 @@ def test_battle_tap_lands_on_the_button():
     assert live._yellow(np.array(r), np.array(g), np.array(b))
 
 
-def test_planning_time_leaves_room_for_a_full_horizon():
-    """In overtime an unclamped sim is already over, every rollout scores 0
-    and the planner holds forever."""
-    import plan
-    assert live.planning_time(30.0) == 30.0
-    assert live.planning_time(MATCH_LENGTH + 60) + plan.HORIZON < MATCH_LENGTH
+def test_the_upgrade_screen_is_not_a_match():
+    """It has the elixir drop's pink and once started a match that never was."""
+    assert live.really_a_match(load("match_1080x2412.png", STREAM))
+    assert not live.really_a_match(np.full((1206, 540, 3), (40, 90, 170), np.uint8))
+
+
+def test_a_spell_in_the_air_blocks_the_next_one():
+    from cards import BY_NAME
+    m = live.Mind()
+    m.mine.append(dict(card=BY_NAME["Arrows"].id, x=3, y=10, t=10.0, slot=0, landed=None))
+    assert not m.spells_ok(11.0) and m.spells_ok(13.0)
+
+
+def test_a_refused_card_is_noticed():
+    from cards import BY_NAME
+    k, g = BY_NAME["Knight"].id, BY_NAME["Giant"].id
+    m = live.Mind()
+    m.mine.append(dict(card=k, x=3, y=20, t=10.0, slot=1, landed=None))
+    assert m.pending([], 10.2)
+    assert m.check_landed([g, k, g, g], 11.0)[0]["landed"] is False
+    assert not m.pending([], 11.0)
 
 
 def test_decide_on_a_real_frame_returns_a_playable_card():
@@ -276,13 +291,3 @@ def test_every_deck_card_has_a_hand_template():
     import perceive
     from cards import BY_ID
     assert {BY_ID[c].name for c in DECK} <= set(perceive.load_templates())
-
-
-def test_detections_on_rubble_are_dropped():
-    from cards import BY_NAME
-    from state import Unit
-    rubble = Unit(card_id=BY_NAME["Mini P.E.K.K.A"].id, team=-1, x=3.0, y=6.2, hp_frac=1.0)
-    real = Unit(card_id=BY_NAME["Giant"].id, team=-1, x=14.0, y=12.0, hp_frac=1.0)
-    kept = live.off_rubble([rubble, real], enemy_down=[True, False], own_down=[False, False])
-    assert kept == [real]
-    assert live.off_rubble([rubble], [False, False], [False, False]) == [rubble]

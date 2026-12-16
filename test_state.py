@@ -41,7 +41,8 @@ def test_units_sign_by_team():
 
 # ------------------------------------------------------------------ cards
 
-def test_card_roster_is_the_arena_1_twelve():
+def test_first_twelve_ids_never_move_and_the_rest_follow():
+    """Logs, templates and labels refer to ids 0-11."""
     expected = {
         # Training Camp
         "Knight", "Archers", "Arrows", "Giant", "Musketeer", "Mini P.E.K.K.A",
@@ -49,8 +50,11 @@ def test_card_roster_is_the_arena_1_twelve():
         # Goblin Stadium
         "Spear Goblins", "Goblins", "Goblin Hut", "Goblin Cage",
     }
-    assert {c.name for c in CARDS} == expected
-    assert N_CARDS == 12
+    assert {c.name for c in CARDS[:12]} == expected
+    assert CARDS[0].name == "Knight" and CARDS[11].name == "Goblin Cage"
+    assert N_CARDS == 121 and len({c.name for c in CARDS}) == 121
+    assert [c.id for c in CARDS] == list(range(121))
+    assert len({c.engine_id for c in CARDS}) == 121
     assert len(TRAINING_CAMP_DECK) == 8, "training camp alone is a legal deck"
     assert all(CARDS[c].arena == 0 for c in TRAINING_CAMP_DECK)
 

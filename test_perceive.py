@@ -122,7 +122,7 @@ def test_templates_roundtrip_and_match_themselves(frame, tmp_path, monkeypatch):
 def test_unknown_card_name_is_rejected(frame, tmp_path, monkeypatch):
     monkeypatch.setattr(perceive, "TEMPLATE_DIR", tmp_path)
     with pytest.raises(ValueError, match="unknown card"):
-        save_templates(frame, ["Knight", "Hog Rider", None, None])
+        save_templates(frame, ["Knight", "Hog Ridder", None, None])
 
 
 def test_slots_have_distinguishable_signatures(frame):

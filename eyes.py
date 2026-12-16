@@ -18,7 +18,7 @@ import numpy as np
 
 import badges
 import detect
-from cards import CARDS
+from cards import CARDS, IS_SPELL
 
 ROOT = pathlib.Path(__file__).parent
 CLASSIFIER = ROOT / "models" / "hf" / "crop_classifier" / "model.pt"
@@ -165,3 +165,51 @@ class Eyes:
             f["probs"] = p
             f["slug"], f["p"] = self.classifier.classes[int(p.argmax())], float(p.max())
         return found
+
+
+# --------------------------------------------------------------- to tiles
+
+def to_tile(box, shape, layout=detect.LAYOUT):
+    """Centre of a model-crop box -> (x, y) in tiles of the real arena."""
+    x0, y0, x1, y1 = detect.arena_box(shape)
+    h, w = shape[:2]
+    px = x0 + (box[0] + box[2]) / 2 / detect.MODEL_INPUT[0] * (x1 - x0)
+    py = y0 + (box[1] + box[3]) / 2 / detect.MODEL_INPUT[1] * (y1 - y0)
+    return ((px - layout.arena_left * w) / ((layout.arena_right - layout.arena_left) * w) * 18 - 0.5,
+            (py - layout.arena_top * h) / ((layout.arena_bottom - layout.arena_top) * h) * 32 - 0.5)
+
+
+class Watcher:
+    """Frame -> sightings for tracker.Tracker."""
+
+    def __init__(self, eyes=None):
+        self.eyes = eyes or Eyes()
+        cards = [card_of(c) for c in self.eyes.classifier.classes]
+        self.units = {}
+        for i, c in enumerate(cards):
+            if c is not None and not IS_SPELL[c]:
+                self.units.setdefault(c, []).append(i)
+        self.junk = [i for i, c in enumerate(cards) if c is None or IS_SPELL[c]]
+
+    def look(self, img):
+        from PIL import Image
+        x0, y0, x1, y1 = detect.arena_box(img.shape)
+        crop = np.asarray(Image.fromarray(img[y0:y1, x0:x1]).resize(detect.MODEL_INPUT))
+        return self.sightings(self.eyes(crop), img.shape)
+
+    def sightings(self, found, shape):
+        out = []
+        for f in found:
+            p = f["probs"]
+            cards = {c: float(p[ix].sum()) for c, ix in self.units.items()}
+            top = sorted(cards.items(), key=lambda kv: -kv[1])[:6]
+            b = f.get("badge")
+            x, y = to_tile(f["box"], shape)
+            junk = float(p[self.junk].sum())
+            if b is not None:
+                junk *= 0.3             # scenery wears no badge
+            out.append({"x": x, "y": y, "junk": junk, "box": f["box"],
+                        "logp": {c: float(np.log(max(v, 1e-4))) for c, v in top},
+                        "badge": b["team"] if b else 0, "level": b["level"] if b else None,
+                        "hp": b["hp"] if b else 1.0})
+        return out

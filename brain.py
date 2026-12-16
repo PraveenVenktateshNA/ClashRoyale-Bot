@@ -11,6 +11,7 @@ Same idea as plan.py, which thinks with sim.py and assumes the enemy always
 holds Knight, Archers, Arrows and Giant.
 """
 
+import dataclasses
 import time
 from dataclasses import dataclass
 
@@ -32,6 +33,8 @@ DANGER_WEIGHT = 0.0     # tried at 0.5: won only 39% of 160 duels against 0 (32-
 DANGER_SECONDS = 7.0
 BOARD_WEIGHT = 0.35     # a full-health unit is worth its elixir cost, see value()
 SPELL_MIN_GAIN = 0.03
+IGNORE_COST = 0.25      # for racing instead of answering a threat at least this SERIOUS
+SERIOUS = 0.35          # a healthy Giant at our bridge is 0.4-0.6, a lone goblin 0.15
 RULE_PRIOR = 0.03       # breaks near-ties towards what the card rules prefer
 
 # What opponents have been seen to play, most common first; unseen cards of an
@@ -159,6 +162,24 @@ def ideas(st: State, wide=True):
     return list(out.values())
 
 
+def _ignores_threat(st: State):
+    """-> f(idea): 1 if it sends a troop up the other lane while something
+    serious walks at our tower. The simulated opponent answers races badly, so
+    the look-ahead likes them more than a real opponent deserves; live, the bot
+    once pushed left while a Giant took the right tower."""
+    threat = scripted.biggest_threat(st)
+    if threat is None or scripted._threat_weight(threat, st) < SERIOUS:
+        return lambda c: 0
+    left = threat.x < 9
+
+    def f(c):
+        if IS_SPELL[c.card_id]:
+            return 0
+        _, x, y = decode_action(c.action)
+        return int((x < 8) != left and not 6 <= x <= 11)
+    return f
+
+
 @dataclass
 class Planned:
     action: int
@@ -192,7 +213,8 @@ def choose(bases, st: State, team=+1, horizon=HORIZON, budget_ms=BUDGET_MS, wide
     spent = lambda: (time.perf_counter() - t0) * 1e3
     hold = [rollout(b, NOOP, horizon, team) for b in bases]
     n = len(bases)
-    prior = lambda c: 0.0 if IS_SPELL[c.card_id] else RULE_PRIOR * c.score
+    ignores = _ignores_threat(st)
+    prior = lambda c: (0.0 if IS_SPELL[c.card_id] else RULE_PRIOR * c.score) - IGNORE_COST * ignores(c)
     first = []
     for c in cands:
         if spent() > 0.6 * budget_ms and first:
@@ -216,10 +238,19 @@ def choose(bases, st: State, team=+1, horizon=HORIZON, budget_ms=BUDGET_MS, wide
     return Planned(best.action, best_gain, best.score, best.why, n, spent(), len(cands), options)
 
 
-def plan(st: State, deck=None, seed=0, n_worlds=WORLDS, pending=(), enemy_king_level=None, **kw):
-    """One live decision from a perceived State."""
+def plan(st: State, deck=None, seed=0, n_worlds=WORLDS, pending=(), enemy_king_level=None, lead=0.0, **kw):
+    """One live decision from a perceived State. `lead`: seconds between the
+    frame and our card reaching the arena; the world moves on that long first,
+    so a spell is aimed at where a walking unit will be."""
     rng = np.random.default_rng(seed)
-    return choose(worlds(st, deck, n_worlds, rng, pending, enemy_king_level), st, **kw)
+    bases = worlds(st, deck, n_worlds, rng, pending, enemy_king_level)
+    if lead:
+        for b in bases:
+            b.advance(lead)
+        units = [u for u in bases[0].state_for(+1).units]
+        if units:
+            st = dataclasses.replace(st, units=units)
+    return choose(bases, st, **kw)
 
 
 # --------------------------------------------------------------- duels

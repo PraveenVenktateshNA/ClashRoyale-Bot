@@ -18,11 +18,11 @@ SHAPE = (2412, 1080, 3)
 
 
 def test_every_arena_1_card_has_a_detector_class():
-    for c in CARDS:
+    for c in CARDS[:12]:
         assert c.name in detect.CLASS_OF, c.name
     # Two vocabularies, pretrained and fine-tuned, both over our 12 cards.
     assert len(detect.CARD_OF) == 24
-    assert set(detect.CARD_OF.values()) == {c.id for c in CARDS}
+    assert set(detect.CARD_OF.values()) == {c.id for c in CARDS[:12]}
 
 
 def test_class_table_round_trips_to_our_card_ids():
@@ -42,7 +42,7 @@ def test_allowed_classes_is_arena_1_only():
     allowed = detect.allowed_classes()
     assert "electro-giant" not in allowed, "impossible at 0-400 trophies"
     assert "giant" in allowed and "knight" in allowed
-    assert {detect.CARD_OF[n] for n in allowed} == {c.id for c in CARDS}
+    assert {detect.CARD_OF[n] for n in allowed} == {c.id for c in CARDS[:12]}
 
 
 def test_allowed_classes_narrows_with_a_deck():

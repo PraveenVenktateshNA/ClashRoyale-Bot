@@ -7,8 +7,8 @@ r"""The bot plays: stream -> perceive -> plan -> tap, and the menus around it.
 Every module this drives was built and measured on its own; this file only
 connects them. The budget it has to fit, measured piece by piece:
 
-    scrcpy glass->RAM 222ms + detector 64ms + perceive 0.1ms + plan ~90ms
-    + two adb taps ~110ms  =  ~490ms, against Clash Royale's ~1000ms deploy.
+    scrcpy glass->RAM 222ms + eyes ~130ms + plan ~150ms + two adb taps ~110ms
+    =  ~610ms, against Clash Royale's ~1000ms deploy.
 
 THE ACCOUNT IS THE BOT'S. Nobody plays it by hand, so the bot collects its
 own training data: every frame is saved, and every card it plays is logged
@@ -17,9 +17,8 @@ inferred from watching a human. Enemy units still need labelling afterwards.
 
 What it does not do yet, named so nobody mistakes it for done:
 
-  * it does not see enemy PLAYS, only enemy units; the opponent model ticks
-    elixir but never subtracts, so it assumes the opponent can always answer;
-  * ownership comes from `detect.team_by_badge` (the level badge colour);
+  * enemy plays are inferred from the units that appear (belief.py), so enemy
+    spells go unseen and their elixir is then overestimated;
   * screens it does not know (chests, offers, popups) are waited out, never
     tapped; after STUCK_LIMIT it saves the screen and stops, so it can be
     taught. Only Battle and the result screen's OK are ever pressed.
@@ -30,14 +29,15 @@ import pathlib
 import subprocess
 import time
 
+import numpy as np
+
+import brain
 import capture
 import perceive
-import plan
+import results
 from account import DECK, KING_LEVEL, levels as account_levels
-from cards import BY_ID
-from sim import Sim
-from state import (MATCH_LENGTH, NOOP, OpponentModel, decode_action,
-                   elixir_rate)
+from cards import BY_ID, IS_SPELL
+from state import NOOP, OpponentModel, decode_action, elixir_rate
 
 SESSIONS = pathlib.Path(__file__).parent / "sessions"
 
@@ -71,7 +71,10 @@ END_FALLBACK = 30.0    # no match frames this long and no result screen: over an
 STUCK_LIMIT = 90.0     # seconds on an unknown screen before saving it and stopping
 TAP_COOLDOWN = 3.0     # between OK taps, while the button animates in
 BLIND_TILE = (9, 26)   # where a card we cannot yet name is played, see below
-RUBBLE_RADIUS = 1.5    # tiles around a ruined princess tower where detections are ignored
+LEAD = 0.35            # a card tapped now reaches the arena this long after the frame
+LANDS_AFTER = 1.3      # tap -> unit can act: taps plus the game's 1 s deploy
+SPELL_GAP = 2.5        # seconds before another spell is considered
+VERSIONS = {"eyes": 2, "brain": "engine-search-1"}   # what played, for comparing runs
 BLIND_AT = 9.5         # ...and only when elixir would otherwise be wasted
 UNKNOWN_EVERY = 15.0   # seconds between saving crops of unnamed hand cards; at
                        # 2s a two-match run saved 340 near-identical files
@@ -113,37 +116,16 @@ def classify(img) -> str:
     return "other"
 
 
-def planning_time(t: float) -> float:
-    """The match clock as the planner should see it. Past regulation the real
-    game goes to overtime, which the sim does not model; left alone, the sim
-    would call the match over and every rollout would score zero, so the
-    planner would hold forever. Clamp so a full horizon always fits."""
-    return min(t, MATCH_LENGTH - plan.HORIZON - 0.5)
+def really_a_match(img) -> bool:
+    """The card-upgrade screen has the same pink as the elixir drop and once
+    started a match that did not exist. A real match shows tower health bars."""
+    bars = perceive.read_tower_fracs(img, ours=True)[:2] + perceive.read_tower_fracs(img, ours=False)[:2]
+    return sum(f > 0.02 for f in bars) >= 2
 
 
-def off_rubble(units, enemy_down, own_down, radius=RUBBLE_RADIUS):
-    """Drop detections standing on a destroyed princess tower's rubble.
-
-    The fine-tuned detector calls rubble a unit: for over a minute of one
-    match it saw an 'enemy Mini P.E.K.K.A' fixed on the enemy's ruined left
-    tower and kept attacking that lane. A real unit walking over the rubble
-    is ignored for the second it takes to cross, which is the price."""
-    import numpy as np
-    from state import State
-    out = []
-    for u in units:
-        bad = False
-        for team, down in ((-1, enemy_down), (+1, own_down)):
-            for (tx, ty), d in zip(State._tower_tiles(team)[:2], down):
-                if d and np.hypot(u.x - tx, u.y - ty) <= radius:
-                    bad = True
-        if not bad:
-            out.append(u)
-    return out
-
-
-def decide(img, t: float, enemy: OpponentModel, own_levels, units=None, towers=None):
-    """One decision from one frame. Pure apart from the optional detector.
+def decide(img, t: float, enemy: OpponentModel, own_levels, units=None, towers=None, pending=(), seed=0,
+           spells_ok=True):
+    """One decision from one frame. Pure.
 
     -> (state, hand_slots, Planned or None, blind_slot or None)
 
@@ -152,25 +134,78 @@ def decide(img, t: float, enemy: OpponentModel, own_levels, units=None, towers=N
     cannot name cannot be simulated, so the planner never sees it -- but at
     full elixir, holding it would waste elixir, so `blind_slot` says which
     unnamed card to play at BLIND_TILE instead. Its crop is saved, it gets
-    named afterwards, and the play still becomes a label."""
+    named afterwards, and the play still becomes a label.
+
+    `pending` are our cards tapped but not visible yet, see brain.worlds."""
     slots, _, greyed = perceive.read_hand_detail(img)
-    st = perceive.perceive(img, planning_time(t), own_levels=own_levels,
-                           king_level=KING_LEVEL, enemy=enemy)
-    units = list(units or [])
-    if towers is not None:              # (own TowerFilter, enemy TowerFilter[, SideTracker])
+    st = perceive.perceive(img, t, own_levels=own_levels, king_level=KING_LEVEL, enemy=enemy)
+    if towers is not None:              # (own TowerFilter, enemy TowerFilter)
         st.own_towers = towers[0].update(st.own_towers)
         st.enemy_towers = towers[1].update(st.enemy_towers)
-        units = off_rubble(units, towers[1].destroyed(), towers[0].destroyed())
-        if len(towers) > 2:
-            units = towers[2].update(units)
-    st.units = units
-    p = plan.plan(Sim.from_state(st, deck=DECK), +1) if st.hand else None
+    st.units = list(units or [])
+    if not spells_ok:
+        st.hand = [c for c in st.hand if not IS_SPELL[c]]
+    p = brain.plan(st, deck=DECK, seed=seed, pending=pending, lead=LEAD) if st.hand else None
     blind = None
     if (p is None or p.action == NOOP) and st.own_elixir >= BLIND_AT \
             and None in slots:
         blind = slots.index(None)
     st.greyed = greyed
     return st, slots, p, blind
+
+
+class Mind:
+    """What the bot remembers within one match."""
+
+    def __init__(self):
+        from belief import PlayWatcher
+        from tracker import Tracker
+        self.towers = (perceive.TowerFilter(), perceive.TowerFilter())
+        self.enemy = OpponentModel()
+        self.tracker = Tracker(DECK)
+        self.plays = PlayWatcher()
+        self.mine = []          # our taps: dict(card, x, y, t, slot, landed)
+        self.last_t = 0.0
+
+    def see(self, sightings, t):
+        """-> (units, new enemy plays)"""
+        self.enemy.tick(t - self.last_t, elixir_rate(t))
+        self.last_t = t
+        self.tracker.update(sightings, t)
+        tracked = self.tracker.units(t)
+        open_ = min(self.towers[0].value[:2]) <= 0.0
+        return [u for u, _ in tracked], self.plays.update(tracked, t, self.enemy, open_)
+
+    def pending(self, units, t):
+        """Our cards on their way: tapped, not refused, not yet visible."""
+        out = []
+        for m in self.mine:
+            left = m["t"] + LANDS_AFTER - t
+            if left < -0.8 or m["landed"] is False:
+                continue
+            if any(u.team == +1 and u.card_id == m["card"] and abs(u.x - m["x"]) + abs(u.y - m["y"]) < 4
+                   for u in units):
+                continue
+            out.append((m["card"], m["x"], m["y"], max(0.0, left)))
+        return out
+
+    def check_landed(self, slots, t):
+        """A card that was played leaves its slot. -> plays just judged."""
+        done = []
+        for m in self.mine:
+            if m["landed"] is None and t - m["t"] >= AFTER_DEPLOY:
+                now = slots[m["slot"]]
+                if now is None and t - m["t"] < 2.5:
+                    continue            # the next card is still sliding in
+                m["landed"] = now != m["card"]
+                done.append(m)
+        return done
+
+    def spells_ok(self, t):
+        """One spell at a time: the last one is still in the air and what it
+        is about to kill still looks alive."""
+        return not any(IS_SPELL[m["card"]] and m["landed"] is not False and t - m["t"] < SPELL_GAP
+                       for m in self.mine)
 
 
 class Recorder:
@@ -297,16 +332,17 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
     say(f"session {rec.dir}  phone {shape[1]}x{shape[0]}  "
         f"{'DRY RUN, no taps' if dry_run else f'{matches} match(es)'}")
 
-    detect_fn = None
+    watcher = None
     if units:
-        import detect
-        detect_fn = detect.detect
+        from eyes import Watcher
+        watcher = Watcher()
+        watcher.look(np.zeros((1206, 540, 3), np.uint8))        # load and warm up before the match
 
     played = 0
+    tally = []
     in_match = False
-    t0 = enemy = None
+    t0 = mind = None
     last_battle = last_decide = last_deploy = last_unknown = -1e9
-    last_tick = None
     last_match_seen = last_ok = -1e9
     other_since = None
     start = time.perf_counter()
@@ -322,29 +358,38 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                 img = s.latest()
                 screen = classify(img)
 
+                if screen == "match" and not in_match and not really_a_match(img):
+                    screen = "other"
                 if screen == "match":
                     last_match_seen = now
                     if not in_match:
-                        in_match, t0, enemy, last_tick = True, now, OpponentModel(), now
-                        towers = (perceive.TowerFilter(), perceive.TowerFilter()) + \
-                            ((detect.SideTracker(),) if detect_fn else ())
+                        in_match, t0, mind = True, now, Mind()
                         rec.event("match_start", n=played + 1,
                                   video=str(s.parts[-1].name), video_s=round(now - s.started, 2))
                         say(f"\n== match {played + 1} started")
                     t = now - t0
-                    # The opponent's elixir regenerates on the known clock even
-                    # though we cannot yet see what they spend it on.
-                    enemy.tick(now - last_tick, elixir_rate(t))
-                    last_tick = now
-
+                    # Looking never stops, even while a card is landing: that is
+                    # when the opponent answers.
+                    seen = watcher.look(img) if watcher else []
+                    units, theirs = mind.see(seen, t)
+                    for e in theirs:
+                        say(f"t={t:6.1f}  they played {BY_ID[e['card']].name}  "
+                            f"(elixir about {mind.enemy.elixir:.1f})")
+                        rec.event("enemy_play", t=round(e["t"], 2), card=BY_ID[e["card"]].name,
+                                  x=round(e["x"], 1), y=round(e["y"], 1))
                     if now - last_deploy < AFTER_DEPLOY or now - last_decide < DECIDE_EVERY:
                         rec.frame(img, now, t=round(t, 2), screen=screen)
-                        time.sleep(0.01)
+                        time.sleep(0.005)
                         continue
                     last_decide = now
 
-                    found = detect_fn(img) if detect_fn else []
-                    st, slots, p, blind = decide(img, t, enemy, levels, found, towers)
+                    st, slots, p, blind = decide(img, t, mind.enemy, levels, units, mind.towers,
+                                                 mind.pending(units, t), seed=int(t * 10),
+                                                 spells_ok=mind.spells_ok(t))
+                    for m in mind.check_landed(slots, t):
+                        rec.event("landed", t=round(m["t"], 2), card=BY_ID[m["card"]].name, ok=m["landed"])
+                        if not m["landed"]:
+                            say(f"t={t:6.1f}  {BY_ID[m['card']].name} did not land")
                     # Readings are an EVENT, never throttled. They used to ride on
                     # rec.frame, whose 4fps limit the plain frame saver nearly
                     # always used up first: 12 of 999 match frames carried them.
@@ -355,8 +400,8 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                               elixir=round(st.own_elixir, 2),
                               own_towers=[round(x, 3) for x in st.own_towers],
                               enemy_towers=[round(x, 3) for x in st.enemy_towers],
-                              units=[[BY_ID[u.card_id].name, u.team, round(u.x, 2),
-                                      round(u.y, 2)] for u in found])
+                              enemy_elixir=round(mind.enemy.elixir, 1),
+                              units=mind.tracker.describe(t), unknown=len(mind.tracker.unknown()))
                     if None in slots and now - last_unknown > UNKNOWN_EVERY:
                         for i, c in enumerate(slots):
                             if c is None:
@@ -373,9 +418,12 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                                   card=BY_ID[card_id].name, tile=[tx, ty],
                                   gain=round(p.gain, 4), plan_ms=round(p.ms, 1),
                                   hand=[BY_ID[c].name if c is not None else None for c in slots],
+                                  why=p.why, options=p.options, rollouts=p.rollouts,
                                   dry_run=dry_run)
                         if not dry_run:
                             capture.act(action, slots, shape)
+                            mind.mine.append(dict(card=card_id, x=tx, y=ty, t=time.perf_counter() - t0,
+                                                  slot=slots.index(card_id), landed=None))
                             last_deploy = time.perf_counter()
                     elif blind is not None:
                         say(f"t={t:6.1f}  elixir {st.own_elixir:4.1f}  "
@@ -400,10 +448,22 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                     how = ("result screen" if screen == "result"
                            else f"no match frames for {END_FALLBACK:.0f}s")
                     rec.still(img, f"after_match_{played}.png")
-                    rec.event("match_end", n=played, how=how,
+                    score = results.read_crowns(img) if screen == "result" else None
+                    if score is None and screen == "result":    # banners still sliding in
+                        for _ in range(8):
+                            time.sleep(0.25)
+                            score = results.read_crowns(s.latest())
+                            if score:
+                                break
+                    won = None if score is None else int(np.sign(score[0] - score[1]))
+                    tally.append(won)
+                    rec.event("match_end", n=played, how=how, crowns=score, result=won,
+                              versions=VERSIONS,
                               video=str(s.parts[-1].name),
                               video_s=round(now - s.started, 2))
-                    say(f"== match {played} ended ({how})")
+                    say(f"== match {played} ended ({how})"
+                        + (f"  {'WON' if won > 0 else 'lost' if won < 0 else 'draw'} {score[0]}-{score[1]}"
+                           f"   so far {tally.count(1)} won, {tally.count(-1)} lost" if score else ""))
                 elif in_match:
                     rec.frame(img, now, t=round(now - t0, 2), screen=screen)
                     time.sleep(0.02)

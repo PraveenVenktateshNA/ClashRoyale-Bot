@@ -127,7 +127,9 @@ class Tracker:
             if not self.real(k):
                 continue
             card, share = k.belief(self.own if k.team == +1 else None)
-            if card is None or share < NAME_SURE:
+            # an enemy we have surely seen but cannot surely name still has to
+            # be answered: go with the best guess
+            if card is None or (share < NAME_SURE and k.badges < 2):
                 continue
             out.append((Unit(card, k.team, float(np.clip(k.x, 0, 17)), float(np.clip(k.y, 0, 31)),
                              float(np.clip(k.hp, 0.02, 1)), k.level), k))

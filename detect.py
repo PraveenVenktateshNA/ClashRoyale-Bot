@@ -1,4 +1,5 @@
-r"""Unit detection: the last piece of perception.
+r"""Unit detection, first version: one detector, 12 cards. The bot now sees
+with eyes.py, which uses this module's weights, crop geometry and constants.
 
 Uses a pretrained Clash Royale YOLOv8 detector rather than one we trained.
 SudhishNeel/clash-royale-detector on Hugging Face was built from ~19k
@@ -120,7 +121,7 @@ def arena_box(shape, layout: Layout = LAYOUT, aspect: float = TRAIN_ASPECT):
 def allowed_classes(deck=None):
     """Class names the opponent could possibly field. Arena 1 means our own
     12; widen this the moment the deck or the arena does."""
-    cards = CARDS if deck is None else [c for c in CARDS if c.id in deck]
+    cards = CARDS[:12] if deck is None else [c for c in CARDS if c.id in deck]
     return {CLASS_OF[c.name] for c in cards} | {c.name for c in cards}
 
 
