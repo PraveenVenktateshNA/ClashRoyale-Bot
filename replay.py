@@ -58,6 +58,28 @@ def looks(session, every=1, only=None, verbose=True):
     return have
 
 
+def reread_towers(session, ms):
+    """Logged tower health comes from whatever reader ran that day; read it
+    again from the frames. 2026-12-11's log said 0.96 for a tower at 0.23."""
+    from PIL import Image
+
+    import perceive
+    session = pathlib.Path(session)
+    p = CACHE / f"{session.name}.towers.json"
+    have = json.loads(p.read_text()) if p.exists() else {}
+    for m in ms.values():
+        own, opp = perceive.TowerFilter(), perceive.TowerFilter()
+        for r in m["readings"]:
+            f = r["frame"]
+            if f not in have:
+                img = np.asarray(Image.open(session / f).convert("RGB"))
+                have[f] = [perceive.read_tower_fracs(img, True), perceive.read_tower_fracs(img, False)]
+            r["own_towers"], r["enemy_towers"] = own.update(have[f][0]), opp.update(have[f][1])
+    CACHE.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(have))
+    return ms
+
+
 def play_back(match, seen, deck=DECK):
     """Yield (reading, units [(Unit, Track)], tracker, watcher, model) in order."""
     tr, pw, model, last, done = Tracker(deck), PlayWatcher(), OpponentModel(), 0.0, None

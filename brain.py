@@ -94,13 +94,13 @@ def sample_enemy(st: State, rng):
     """-> (deck, hand): one guess consistent with what they have played.
 
     The last four cards they played are in their queue, not their hand."""
-    seen = list(dict.fromkeys(st.enemy.cards_seen))[:8]
+    seen = st.enemy.likely_deck()
     deck = list(seen)
     if len(deck) < 8:
         w = np.array([0.0 if c in deck else p for c, p in zip(_POOL, _POOL_W)])
         draw = rng.choice(len(_POOL), size=8 - len(deck), replace=False, p=w / w.sum())
         deck += [_POOL[i] for i in draw]
-    recent = list(dict.fromkeys(reversed([c for _, c in st.enemy.play_log])))[:4]
+    recent = [c for c in dict.fromkeys(reversed([c for _, c in st.enemy.play_log])) if c in deck][:4]
     ready = [c for c in deck if c not in recent]
     rng.shuffle(ready)
     return deck, (ready + recent)[:4]

@@ -130,6 +130,13 @@ class OpponentModel:
     # Unseen cards are assumed to match our own level, which is what ladder
     # matchmaking roughly delivers.
     levels: dict = field(default_factory=dict)       # card_id -> level
+    support: dict = field(default_factory=dict)      # card_id -> sightings backing it
+
+    def likely_deck(self) -> list:
+        """At most 8 cards: the best supported ones, in first-play order. A
+        deck has 8, so anything beyond that was a misreading."""
+        top = sorted(self.cards_seen, key=lambda c: -self.support.get(c, 0))[:8]
+        return [c for c in self.cards_seen if c in top]
 
     def tick(self, dt: float, rate: float):
         self.elixir = min(ELIXIR_MAX, self.elixir + dt * rate / ELIXIR_PERIOD_1X)

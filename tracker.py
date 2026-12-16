@@ -23,6 +23,7 @@ CONFIRM = 2                 # sightings before anyone acts on it
 ENEMY_BADGE = 2.2           # log-odds one badge reading carries
 NO_BADGE = 0.35             # no badge: ours and unhurt, or hidden. Weak.
 FLOOR = np.log(1e-3)        # one wild reading cannot veto a name
+FADE = 0.85                 # per sighting: about the last 6 count
 NAME_SURE = 0.45            # share of the belief the best name needs
 
 
@@ -36,8 +37,10 @@ class Track:
     vx: float = 0.0
     vy: float = 0.0
     n: int = 0
+    seen: float = 0.0               # sightings, with old ones faded
     side: float = 0.0               # log-odds that it is ours
     badges: int = 0
+    red: int = 0
     names: Counter = field(default_factory=Counter)     # card -> summed log prob
     junk: float = 0.0               # sum of P(not a unit)
     hp: float = 1.0
@@ -54,7 +57,7 @@ class Track:
             return None, 0.0
         ks = list(items)
         # readings a quarter second apart are not independent: temper them
-        v = np.array([items[k] for k in ks]) / max(1.0, self.n ** 0.5)
+        v = np.array([items[k] for k in ks]) / max(1.0, self.seen ** 0.5)
         p = np.exp(v - v.max())
         p /= p.sum()
         i = int(p.argmax())
@@ -82,9 +85,9 @@ class Tracker:
                     if d > MATCH_TILES:
                         continue
                     flip = s["badge"] != 0 and k.badges >= 2 and s["badge"] != k.team
-                    same = sum(np.exp(v) * np.exp(k.names.get(c, FLOOR * k.n) / max(1, k.n))
+                    same = sum(np.exp(v) * np.exp(k.names.get(c, FLOOR * k.seen) / max(1.0, k.seen))
                                for c, v in s["logp"].items())
-                    cost[i, j] = d + (1.2 if flip else 0.0) + 0.5 * (1 - min(1.0, same))
+                    cost[i, j] = d + (1.2 if flip else 0.0) + 0.8 * (1 - min(1.0, same))
             while cost.min() < 1e3:             # nearest pair first
                 i, j = np.unravel_index(int(cost.argmin()), cost.shape)
                 pairs.append((int(i), int(j)))
@@ -106,9 +109,13 @@ class Tracker:
             k.n += 1
             k.side = float(np.clip(k.side + (s["badge"] * ENEMY_BADGE if s["badge"] else NO_BADGE), -9, 9))
             k.badges += s["badge"] != 0
+            k.red += s["badge"] == -1
             k.junk += s.get("junk", 0.0)
+            # Old votes fade: when one unit dies where another walks past, the
+            # track carries on with the newcomer and must learn its name.
+            k.seen = k.seen * FADE + 1
             for c in set(k.names) | set(s["logp"]):
-                old = k.names[c] if c in k.names else FLOOR * (k.n - 1)
+                old = k.names[c] * FADE if c in k.names else FLOOR * (k.seen - 1)
                 k.names[c] = old + max(FLOOR, s["logp"].get(c, FLOOR))
             if s.get("hp") is not None:
                 k.hp = s["hp"] if k.n == 1 else 0.5 * k.hp + 0.5 * s["hp"]

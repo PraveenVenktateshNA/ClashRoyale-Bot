@@ -11,6 +11,7 @@ from cards import BY_ID, BY_NAME
 SAME_PLAY_S, SAME_PLAY_TILES = 2.5, 4.5     # bodies of one card land together
 LOST_S, LOST_TILES = 5.0, 4.0               # a unit that vanished and came back
 REPLAY_S = 7.0                              # the same card cannot return this soon
+RED_MIN = 3                                 # enemy badge readings before a play is believed
 DEPLOY_LINE = 15.5                          # they cannot place troops on our side
 
 RELEASES = {                                # building or carrier -> what comes out
@@ -41,11 +42,14 @@ class PlayWatcher:
         for u, k in tracked:
             if u.team != -1:
                 continue
+            model.support[u.card_id] = model.support.get(u.card_id, 0) + 1
             if k.id in self.known:
                 self.known[k.id].update(card=u.card_id, x=u.x, y=u.y, t=t)
                 if u.level and u.card_id not in model.levels:
                     model.levels[u.card_id] = u.level
                 continue
+            if k.red < RED_MIN:
+                continue                # a badge borrowed from a neighbour, perhaps
             here = dict(card=u.card_id, x=u.x, y=u.y, t=t)
             why = self._explained(u, k, our_side_open)
             self.known[k.id] = here
