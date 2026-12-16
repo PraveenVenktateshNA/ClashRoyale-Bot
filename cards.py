@@ -1,4 +1,4 @@
-"""Arena 1 card table: the 12 cards a fresh account actually has.
+"""The card table: the 12 Arena 1 cards by hand, then every other card.
 
 Training Camp (the 8 you start with, and a legal deck on its own):
     Knight, Archers, Arrows, Giant, Musketeer, Mini P.E.K.K.A, Fireball, Minions
@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 LEVEL_SCALE = 1.1       # +10% per level, compounding
-MAX_LEVEL = 14
+MAX_LEVEL = 16
 
 
 class Kind(Enum):
@@ -72,7 +72,10 @@ class Card:
     range_tiles: float  # 0.8 = melee                            CALIBRATE
     hit_speed: float    # seconds between hits                   CALIBRATE
     lifetime: float = 0.0   # buildings only, seconds            CALIBRATE
-    arena: int = 0          # 0 = training camp, 1 = Goblin Stadium
+    arena: int = 0          # 0 = training camp, 1 = Goblin Stadium, 2 = later
+    engine_id: int = -1     # the battle engine's id for this card
+    splash: bool = False    # its attack hits an area
+    buildings_only: bool = False   # walks past troops (Giant, Hog Rider)
 
     @property
     def start_level(self) -> int:
@@ -103,6 +106,49 @@ CARDS = [
     Card( 11, "Goblin Cage",     4, Kind.BUILDING, Rarity.RARE,    1,  560,   0, False, False, 0.0, 0.0, 0.0, 30.0, 1),
 ]
 # fmt: on
+
+# Real walking speeds, measured on our own recordings of 2026-12-10/11: Medium
+# 1.18 tiles/s (183 walks), Slow 0.93 (31), Fast 1.79 (7). The table above was
+# written on a scale where Medium = 0.8, about 1.5x too slow, which made the
+# planner believe it had half again as long to answer a push as it really has.
+SPEED_FIX = 1.5
+
+# Every other card, from the battle engine's level-11 table (cards_full.json,
+# built by tools/make_catalog.py). Ids 0-11 above never move: logs, templates
+# and labels refer to them.
+ENGINE_NAME = {"Mini P.E.K.K.A": "Mini PEKKA"}
+ENGINE_TILE = 19 / 21       # the engine's arena is 21 tiles between princess towers, the real one 19
+SPLASH = {"Valkyrie", "Bomber", "Wizard", "Baby Dragon", "Bowler", "Executioner", "Mega Knight",
+          "Dark Prince", "Witch", "Ice Wizard", "Princess", "Bomb Tower", "Skeleton Dragons",
+          "Firecracker", "Magic Archer", "Fire Spirit", "Ice Spirit", "Mortar", "Sparky",
+          "Royal Ghost", "Goblin Demolisher", "Furnace", "Giant Skeleton", "Electro Dragon"}
+
+
+def _full_roster(first):
+    import dataclasses
+    import json
+    import pathlib
+    rows = {r["name"]: r for r in json.load(open(pathlib.Path(__file__).parent / "cards_full.json"))}
+    out = []
+    for c in first:
+        r = rows.pop(ENGINE_NAME.get(c.name, c.name))
+        fix = dict(speed=round(c.speed * SPEED_FIX, 2), engine_id=r["engine_id"], buildings_only=r["buildings_only"])
+        if c.kind is Kind.BUILDING:         # Goblin Hut and Cage changed in the 2025 balance updates
+            fix.update(cost=r["cost"], hp=round(r["hp"] * LEVEL_SCALE ** (c.start_level - 11)), lifetime=30.0)
+        out.append(dataclasses.replace(c, **fix))
+    for r in sorted(rows.values(), key=lambda r: r["engine_id"]):
+        rar = Rarity(r["rarity"])
+        down = LEVEL_SCALE ** (STARTING_LEVEL[rar] - 11)        # level 11 -> starting level
+        out.append(Card(len(out), r["name"], r["cost"], Kind(r["kind"]), rar, r["count"],
+                        round(r["hp"] * down), round(r["damage"] * down), r["hits_air"], r["is_air"],
+                        round(r["speed"] * ENGINE_TILE, 2), r["range"], r["hit_speed"],
+                        30.0 if r["kind"] == "building" else 0.0, 2, r["engine_id"],
+                        r["name"] in SPLASH, r["buildings_only"]))
+    return out
+
+
+CARDS = _full_roster(CARDS)
+
 
 N_CARDS = len(CARDS)
 BY_NAME = {c.name: c for c in CARDS}

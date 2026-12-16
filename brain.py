@@ -1,0 +1,250 @@
+r"""Choose the next play by trying each idea in the battle engine.
+
+    proposer   scripted.candidates() plus every affordable card on a grid of
+               useful tiles, so a good idea nobody wrote a rule for is found
+    worlds     several guesses of the enemy's hand, since we cannot see it
+    rollout    play the idea, let both sides play on, in every world
+    value      how good the board is at the end
+    choose     the best average, if it beats waiting
+
+Same idea as plan.py, which thinks with sim.py and assumes the enemy always
+holds Knight, Archers, Arrows and Giant.
+"""
+
+import time
+from dataclasses import dataclass
+
+import numpy as np
+
+import scripted
+from cards import BY_ID, CARDS, COSTS, IS_SPELL, Kind
+from engine import Engine
+from state import ARENA_H, ELIXIR_MAX, NOOP, State, decode_action, encode_action
+
+HORIZON = 10.0          # seconds; a push from the bridge has landed by then
+REPLY_EVERY = 1.0       # seconds between decisions inside a rollout
+WORLDS = 3
+KEEP = 10               # ideas that get tried in every world
+PLAY_MIN_GAIN = 0.0
+BUDGET_MS = 200.0
+CROWN_WEIGHT = 1.5
+BOARD_WEIGHT = 0.35     # a full-health unit is worth its elixir cost, see value()
+SPELL_MIN_GAIN = 0.03
+RULE_PRIOR = 0.03       # breaks near-ties towards what the card rules prefer
+
+# What opponents have been seen to play, most common first; unseen cards of an
+# enemy deck are drawn from here. Refreshed from our own matches.
+COMMON_ENEMY = ["Knight", "Archers", "Giant", "Musketeer", "Mini P.E.K.K.A", "Minions", "Arrows", "Fireball",
+                "Goblins", "Spear Goblins", "Goblin Cage", "Tombstone", "Skeletons", "Valkyrie", "Bomber",
+                "Goblin Hut"]
+_NAME = {c.name: c.id for c in CARDS}
+_POOL = [_NAME[n] for n in COMMON_ENEMY]
+_POOL_W = np.array([1.0 / (i + 4) for i in range(len(_POOL))])
+
+
+# --------------------------------------------------------------- evaluation
+
+def value(e: Engine, team=+1) -> float:
+    """Towers and crowns first, then what both sides still have to fight with:
+    units at their elixir cost (scaled by health, a little more when advanced)
+    plus elixir in the bank. Counting the bank is what keeps "spend now" and
+    "save it" comparable; without it every play looks free."""
+    mine, theirs = e.towers(team), e.towers(-team)
+    v = sum(mine) - sum(theirs)
+    v += CROWN_WEIGHT * (sum(f <= 0 for f in theirs[:2]) - sum(f <= 0 for f in mine[:2]))
+    v += 3 * CROWN_WEIGHT * ((theirs[2] <= 0) - (mine[2] <= 0))
+    board = e.elixir(team) - e.elixir(-team)
+    for cid, tm, x, y, hp in e.units():
+        c = BY_ID[cid]
+        adv = (ARENA_H - 1 - y if tm == +1 else y) / (ARENA_H - 1)
+        w = c.cost / max(1, c.count) * (0.25 + 0.75 * hp) * (0.75 + 0.5 * adv)
+        board += w if tm == team else -w
+    return v + BOARD_WEIGHT * board / ELIXIR_MAX
+
+
+# --------------------------------------------------------------- the unseen
+
+def sample_enemy(st: State, rng):
+    """-> (deck, hand): one guess consistent with what they have played.
+
+    The last four cards they played are in their queue, not their hand."""
+    seen = list(dict.fromkeys(st.enemy.cards_seen))[:8]
+    deck = list(seen)
+    if len(deck) < 8:
+        w = np.array([0.0 if c in deck else p for c, p in zip(_POOL, _POOL_W)])
+        draw = rng.choice(len(_POOL), size=8 - len(deck), replace=False, p=w / w.sum())
+        deck += [_POOL[i] for i in draw]
+    recent = list(dict.fromkeys(reversed([c for _, c in st.enemy.play_log])))[:4]
+    ready = [c for c in deck if c not in recent]
+    rng.shuffle(ready)
+    return deck, (ready + recent)[:4]
+
+
+def worlds(st: State, deck, n, rng, pending=(), enemy_king_level=None):
+    out = []
+    for _ in range(n):
+        ed, eh = sample_enemy(st, rng)
+        out.append(Engine.from_state(st, deck=deck, enemy_deck=ed, enemy_hand=eh, pending=pending,
+                                     enemy_king_level=enemy_king_level))
+    return out
+
+
+# --------------------------------------------------------------- rollouts
+
+def rollout(base: Engine, action, horizon=HORIZON, team=+1):
+    e = base.fork()
+    a = action
+    for _ in range(int(round(horizon / REPLY_EVERY))):
+        if e.over:
+            break
+        b = scripted.act(e.state_for(-team))
+        e.advance(REPLY_EVERY, *((a, b) if team == +1 else (b, a)))
+        a = scripted.act(e.state_for(team))
+    return value(e, team)
+
+
+@dataclass
+class Idea:
+    action: int
+    card_id: int
+    score: float            # the card rules' opinion; 0 for grid ideas
+    why: str
+
+
+TROOP_TILES = [(x, y) for y in (17, 19, 21, 24, 28) for x in (2, 4, 7, 10, 13, 15)] + [(8, 30), (9, 30)]
+BUILDING_TILES = [(x, y) for y in (18, 20, 22) for x in (4, 7, 8, 10, 13)]
+
+
+def ideas(st: State, wide=True):
+    out = {}
+    for c in sorted(scripted.candidates(st), key=lambda c: -c.score):
+        out.setdefault(c.action, Idea(c.action, c.card_id, c.score, c.why))
+    if wide:
+        enemies = [u for u in st.units if u.team == -1]
+        for cid in dict.fromkeys(st.hand):
+            if COSTS[cid] > st.own_elixir:
+                continue
+            if IS_SPELL[cid]:
+                # on each enemy, slightly ahead of it (it keeps walking), and the towers
+                tiles = {(int(round(u.x)), int(round(min(31, max(0, u.y + d))))) for u in enemies for d in (0, 1, 2)}
+                tiles |= {(x, y) for (x, y), hp in zip(((3, 6), (14, 6)), st.enemy_towers) if 0 < hp < 0.35}
+            else:
+                tiles = BUILDING_TILES if BY_ID[cid].kind is Kind.BUILDING else TROOP_TILES
+            for x, y in tiles:
+                a = encode_action(cid, x, y)
+                out.setdefault(a, Idea(a, cid, 0.0, "search"))
+    return list(out.values())
+
+
+@dataclass
+class Planned:
+    action: int
+    gain: float
+    rule_score: float
+    why: str
+    rollouts: int
+    ms: float
+    considered: int
+    options: list           # every idea tried: [name, why, gain, rule score]
+
+    @property
+    def name(self):
+        return action_name(self.action)
+
+
+def action_name(action):
+    d = decode_action(action)
+    return "hold" if d is None else f"{BY_ID[d[0]].name} @{d[1]},{d[2]}"
+
+
+def choose(bases, st: State, team=+1, horizon=HORIZON, budget_ms=BUDGET_MS, wide=True, keep=KEEP):
+    """`bases`: one Engine per guessed world. -> Planned or None (nothing to play).
+
+    Two rounds: every idea in one world, then the best `keep` in all of them.
+    A play must beat waiting on average, so one lucky world cannot carry it."""
+    cands = ideas(st, wide)
+    if not cands:
+        return None
+    t0 = time.perf_counter()
+    spent = lambda: (time.perf_counter() - t0) * 1e3
+    hold = [rollout(b, NOOP, horizon, team) for b in bases]
+    n = len(bases)
+    prior = lambda c: 0.0 if IS_SPELL[c.card_id] else RULE_PRIOR * c.score
+    first = []
+    for c in cands:
+        if spent() > 0.6 * budget_ms and first:
+            break
+        first.append((rollout(bases[0], c.action, horizon, team) - hold[0], c))
+        n += 1
+    first.sort(key=lambda g: -(g[0] + prior(g[1])))
+    best, best_gain, best_adj, options = None, 0.0, 0.0, []
+    for g, c in first[:keep]:
+        if len(bases) > 1 and spent() <= budget_ms:
+            more = [rollout(b, c.action, horizon, team) - h for b, h in zip(bases[1:], hold[1:])]
+            g = float(np.mean([g] + more))
+            n += len(more)
+        options.append([action_name(c.action), c.why, round(g, 4), round(c.score, 3)])
+        if g <= (SPELL_MIN_GAIN if IS_SPELL[c.card_id] else PLAY_MIN_GAIN):
+            continue
+        if g + prior(c) > best_adj:
+            best, best_gain, best_adj = c, g, g + prior(c)
+    if best is None:
+        return Planned(NOOP, 0.0, 0.0, f"waiting beat all {len(first)} plays", n, spent(), len(cands), options)
+    return Planned(best.action, best_gain, best.score, best.why, n, spent(), len(cands), options)
+
+
+def plan(st: State, deck=None, seed=0, n_worlds=WORLDS, pending=(), enemy_king_level=None, **kw):
+    """One live decision from a perceived State."""
+    rng = np.random.default_rng(seed)
+    return choose(worlds(st, deck, n_worlds, rng, pending, enemy_king_level), st, **kw)
+
+
+# --------------------------------------------------------------- duels
+
+def rules_policy(e: Engine, team):
+    return scripted.act(e.state_for(team))
+
+
+def search_policy(e: Engine, team, fair=True, n_worlds=WORLDS, **kw):
+    """Search inside an engine match. `fair` hides the enemy hand, as live:
+    what they hold is guessed from what their deck is known to contain."""
+    st = e.state_for(team)
+    if not fair:
+        p = choose([e], st, team, budget_ms=1e9, **kw)
+        return NOOP if p is None else p.action
+    if min((COSTS[c] for c in st.hand)) > st.own_elixir:
+        return NOOP
+    rng = np.random.default_rng(int(e.t * 10))
+    bases = []
+    for _ in range(n_worlds):
+        w = e.fork()
+        t = 1 if team == +1 else 0          # deal the enemy a random legal hand
+        deck = list(w.env.get_hand_for_team(t)) + [c for c in w.decks[t] if c not in w.env.get_hand_for_team(t)]
+        rng.shuffle(deck)
+        w.env.set_hand_for_team(t, deck[:4])
+        bases.append(w)
+    p = choose(bases, st, team, budget_ms=1e9, **kw)
+    return NOOP if p is None else p.action
+
+
+def _one(job):
+    p1, p2, i, seed0, every, match = job
+    e = Engine.new(seed=seed0 + i // 2, **match)
+    a, b = (p1, p2) if i % 2 == 0 else (p2, p1)
+    while not e.over:
+        e.advance(every, a(e, +1), b(e, -1))
+    r, cf, ca = e.result()
+    return (-r, ca, cf) if i % 2 else (r, cf, ca)
+
+
+def duel(p1, p2, n=100, seed0=0, every=0.5, workers=6, **match):
+    """Paired: each seed is played twice with the sides swapped. Policies must
+    be picklable (module functions or functools.partial of them)."""
+    from multiprocessing import Pool
+
+    from evaluate import wilson
+    with Pool(workers) as pool:
+        rs = pool.map(_one, [(p1, p2, i, seed0, every, match) for i in range(n)], chunksize=2)
+    p, lo, hi = wilson(sum((r + 1) / 2 for r, _, _ in rs), n)
+    return {"winrate": round(p, 3), "lo": round(lo, 3), "hi": round(hi, 3), "n": n,
+            "crowns": (sum(r[1] for r in rs), sum(r[2] for r in rs))}

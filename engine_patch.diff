@@ -1,0 +1,216 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5e48dff..595f8a9 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -22,7 +22,7 @@ include(FetchContent)
+ FetchContent_Declare(
+     pybind11
+     GIT_REPOSITORY https://github.com/pybind/pybind11.git
+-    GIT_TAG        v2.11.1
++    GIT_TAG        v3.0.1
+ )
+ FetchContent_MakeAvailable(pybind11)
+ 
+diff --git a/include/core/Board.h b/include/core/Board.h
+index 109600d..1adf291 100644
+--- a/include/core/Board.h
++++ b/include/core/Board.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <array>
+ #include <vector>
+ #include <memory>
+ #include <algorithm>
+@@ -94,6 +95,8 @@ public:
+         // id-keyed lookups would join the wrong entity.
+         copy.idCounter = idCounter;
+         copy.currentTick = currentTick;
++        copy.strength = strength;
++        copy.childStrength = childStrength;
+         copy.pendingElixirGrant[0] = pendingElixirGrant[0];
+         copy.pendingElixirGrant[1] = pendingElixirGrant[1];
+ 
+@@ -151,7 +154,26 @@ public:
+         return (x < centerX - BACK_ROW_OPENING_HALF_WIDTH) || (x > centerX + BACK_ROW_OPENING_HALF_WIDTH);
+     }
+ 
++    // Per-team, per-card strength relative to the registry's level-11 stats
++    // (1.1^(level-11) for an equal-rarity scale). Index 0..CARDS-1 by card id;
++    // bodies a card spawns carry negative ids and use `childStrength`.
++    static constexpr int STRENGTH_CARDS = 256;
++    std::array<std::array<float, STRENGTH_CARDS>, 2> strength = onesTable();
++    std::array<float, 2> childStrength = { 1.0f, 1.0f };
++    static constexpr std::array<std::array<float, STRENGTH_CARDS>, 2> onesTable() {
++        std::array<std::array<float, STRENGTH_CARDS>, 2> t{};
++        for (auto& row : t) for (auto& v : row) v = 1.0f;
++        return t;
++    }
++    float strengthOf(int team, int cardId) const {
++        if (team != 0 && team != 1) return 1.0f;
++        if (cardId >= 0 && cardId < STRENGTH_CARDS) return strength[team][cardId];
++        return childStrength[team];
++    }
++
+     void addEntity(std::shared_ptr<Entity> entity) {
++        const float m = strengthOf(entity->team, entity->cardId);
++        if (m != 1.0f) entity->applyStrength(m);
+         pendingEntities.push_back(entity);
+     }
+ 
+@@ -160,6 +182,12 @@ public:
+     size_t pendingEntityCount() const { return pendingEntities.size(); }
+     const std::shared_ptr<Entity>& getPendingEntity(size_t index) const { return pendingEntities[index]; }
+ 
++    // Drops pending entities from `count` on; ClashEnv::injectBody keeps one
++    // body of a multi-unit card.
++    void truncatePending(size_t count) {
++        if (pendingEntities.size() > count) pendingEntities.resize(count);
++    }
++
+     // GameManager::step passes the real tick; tests call it without one.
+     void commitPendingEntities(int tick = 0) {
+         if (!pendingEntities.empty()) {
+diff --git a/include/core/CardFactories.h b/include/core/CardFactories.h
+index c76f8c2..72d1551 100644
+--- a/include/core/CardFactories.h
++++ b/include/core/CardFactories.h
+@@ -214,7 +214,11 @@ inline void spawnSpell(const CardStats& stats, float x, float y, int team, Board
+     spell->cardId = stats.id;
+     // Set after construction for the reason configureRoll gives below: the
+     // constructor is shared with call sites that have no card behind them.
+-    spell->crownTowerDamage = stats.spellCrownTowerDamage;
++    // Cards without a published value get the usual reduced share: in the real
++    // game spells do roughly a quarter to Crown Towers, not full damage.
++    spell->crownTowerDamage = stats.spellCrownTowerDamage >= 0
++        ? stats.spellCrownTowerDamage
++        : static_cast<int>(stats.damage * 0.25f + 0.5f);
+     spell->spawnRingRadius = stats.spellSpawnRingRadius;
+     // Rolling spells (The Log, Barbarian Barrel) are configured after
+     // construction: configureRoll latches the roll origin from the spawn
+diff --git a/include/core/ClashEnv.h b/include/core/ClashEnv.h
+index d181b8e..95a4dfd 100644
+--- a/include/core/ClashEnv.h
++++ b/include/core/ClashEnv.h
+@@ -641,6 +641,23 @@ public:
+         }
+     }
+ 
++    // One visible body at an exact place: a detector sees each Goblin, not the
++    // card. `hpFraction` is of the body's own full health at its card level.
++    void injectBody(int cardId, float x, float y, int team, float hpFraction, int deployTicks) {
++        const auto* card = CardRegistry::getInstance().getCard(cardId);
++        if (!card || card->isSpell) return;
++        Board& board = game.getBoard();
++        const size_t before = board.pendingEntityCount();
++        card->spawnEntity(x, y, team, board);
++        if (board.pendingEntityCount() <= before) return;
++        board.truncatePending(before + 1);
++        const std::shared_ptr<Entity>& e = board.getPendingEntity(before);
++        e->position.x = x;
++        e->position.y = y;
++        e->hp = std::max(1, static_cast<int>(e->hp * std::min(1.0f, hpFraction) + 0.5f));
++        if (auto* combat = dynamic_cast<CombatEntity*>(e.get())) combat->deployTicksRemaining = deployTicks;
++    }
++
+     // getHand() is team 0 only; this serves either team.
+     std::vector<int> getHandForTeam(int team) const {
+         return game.getHand(team);
+@@ -659,6 +676,14 @@ public:
+     bool setTowerStats(int team, int slot, int maxHp, int damage, int cooldownTicks) {
+         return game.setTowerStats(team, slot, maxHp, damage, cooldownTicks);
+     }
++    // Card levels: see Board::strength. card_id < 0 sets the spawned bodies'.
++    void setCardStrength(int team, int cardId, float m) {
++        if (team < 0 || team > 1 || !(m > 0.0f)) throw std::invalid_argument("set_card_strength: bad team or multiplier");
++        Board& board = game.getBoard();
++        if (cardId < 0) { board.childStrength[team] = m; return; }
++        if (cardId >= Board::STRENGTH_CARDS) throw std::invalid_argument("set_card_strength: bad card id");
++        board.strength[team][cardId] = m;
++    }
+     bool destroyTower(int team, int slot) { return game.destroyTower(team, slot); }
+     int getTowerHp(int team, int slot) const { return game.getTowerHp(team, slot); }
+     int getTowerMaxHp(int team, int slot) const { return game.getTowerMaxHp(team, slot); }
+diff --git a/include/entities/AreaSpell.h b/include/entities/AreaSpell.h
+index f6c02f6..5353078 100644
+--- a/include/entities/AreaSpell.h
++++ b/include/entities/AreaSpell.h
+@@ -98,6 +98,19 @@ public:
+ 
+     bool isTargetable() const override { return false; }
+ 
++    // Card level; see Entity::applyStrength. A spell's crown-tower damage
++    // scales with its troop damage.
++    void applyStrength(float m) override {
++        if (strengthApplied) return;
++        strengthApplied = true;
++        auto scaled = [m](int v) { return v > 0 ? std::max(1, static_cast<int>(v * m + 0.5f)) : v; };
++        damage = scaled(damage);
++        tierSingleDamage = scaled(tierSingleDamage);
++        tierFewDamage = scaled(tierFewDamage);
++        tierManyDamage = scaled(tierManyDamage);
++        crownTowerDamage = scaled(crownTowerDamage);
++    }
++
+     // Read-only views of the spell's stats, for tools/audit/card_table.cpp.
+     float getRadius() const { return radius; }
+     int getDamage() const { return damage; }
+diff --git a/include/entities/CombatEntity.h b/include/entities/CombatEntity.h
+index ba1fce0..6339f89 100644
+--- a/include/entities/CombatEntity.h
++++ b/include/entities/CombatEntity.h
+@@ -431,6 +431,16 @@ public:
+         }
+     }
+ 
++    void applyStrength(float m) override {
++        if (strengthApplied || isTower()) return;   // towers: setTowerStats
++        strengthApplied = true;
++        auto scaled = [m](int v) { return v > 0 ? std::max(1, static_cast<int>(v * m + 0.5f)) : v; };
++        hp = scaled(hp);
++        damage = scaled(damage);
++        shieldHp = scaled(shieldHp);
++        transformCheckMaxHp = scaled(transformCheckMaxHp);
++    }
++
+     void applyBuff(float multiplier, int ticks) {
+         buffDamageMultiplier = multiplier;
+         buffTicksRemaining = ticks;
+diff --git a/include/entities/Entity.h b/include/entities/Entity.h
+index b0f4e94..84b1b60 100644
+--- a/include/entities/Entity.h
++++ b/include/entities/Entity.h
+@@ -47,6 +47,12 @@ public:
+ 
+     virtual void update(Board& board) = 0;
+ 
++    // Card level: multiplies this entity's health and damage by `m`, once.
++    // Board::addEntity calls it for everything a team puts on the field. The
++    // flag is copied by clone() and snapshot(), so a copy is never scaled twice.
++    bool strengthApplied = false;
++    virtual void applyStrength(float m) { (void)m; }
++
+     virtual void takeDamage(int amount) { hp -= amount; }
+ 
+     bool isAlive() const { return hp > 0; }
+diff --git a/src/bindings.cpp b/src/bindings.cpp
+index 16dd1e4..b1ad10d 100644
+--- a/src/bindings.cpp
++++ b/src/bindings.cpp
+@@ -113,6 +113,8 @@ PYBIND11_MODULE(clash_royale_env, m) {
+         // rollout grants it an extra second.
+         .def("inject", &ClashEnv::inject, py::arg("card_id"), py::arg("x"), py::arg("y"),
+              py::arg("team"), py::arg("hp") = -1.0f, py::arg("deploy_ticks") = -1)
++        .def("inject_body", &ClashEnv::injectBody, py::arg("card_id"), py::arg("x"), py::arg("y"),
++             py::arg("team"), py::arg("hp_fraction") = 1.0f, py::arg("deploy_ticks") = 0)
+         .def("set_opponent_deck", &ClashEnv::setOpponentDeck, py::arg("deck"))
+         .def("set_opponent_elixir_multiplier", &ClashEnv::setOpponentElixirMultiplier, py::arg("multiplier"))
+         .def("save_log", &ClashEnv::saveLog, py::arg("filepath"))
+@@ -147,6 +149,8 @@ PYBIND11_MODULE(clash_royale_env, m) {
+         // King wake-up, lane retargeting).
+         .def("set_tower_hp", &ClashEnv::setTowerHp,
+              py::arg("team"), py::arg("slot"), py::arg("hp"))
++        .def("set_card_strength", &ClashEnv::setCardStrength,
++             py::arg("team"), py::arg("card_id"), py::arg("multiplier"))
+         .def("destroy_tower", &ClashEnv::destroyTower,
+              py::arg("team"), py::arg("slot"))
+         .def("get_tower_hp", &ClashEnv::getTowerHp,
