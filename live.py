@@ -64,6 +64,7 @@ OK_TAP = (0.501, 0.849)          # measured centre, blue (80, 172, 254)
 # of OK (which moves right to make room). It skips the reward screens.
 PLAY_AGAIN_TAP = (0.345, 0.850)
 PLAY_AGAIN_RECT = (0.25, 0.44, 0.83, 0.87)
+PLAY_AGAIN_WAIT = 12.0           # no Play Again by then (another layout): fall back to OK
 MATCH_PINK = 0.25
 HOME_YELLOW = 0.35
 
@@ -358,6 +359,7 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
     t0 = mind = None
     last_battle = last_decide = last_deploy = last_unknown = -1e9
     last_match_seen = last_ok = -1e9
+    result_since = None
     other_since = None
     start = time.perf_counter()
 
@@ -506,7 +508,9 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                     rec.still(img, f"result_{played}.png")
                     say(f"\nall {played} match(es) played")
                     break
-                if screen == "result" and PLAY_AGAIN_TAP is not None:
+                result_since = (result_since or now) if screen == "result" else None
+                if screen == "result" and PLAY_AGAIN_TAP is not None and \
+                        (_play_again_visible(img) or now - result_since < PLAY_AGAIN_WAIT):
                     # Play Again goes straight to the next match, past the
                     # reward and chest screens that OK leads to
                     if _play_again_visible(img):
