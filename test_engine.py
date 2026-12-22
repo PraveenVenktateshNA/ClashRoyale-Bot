@@ -100,3 +100,40 @@ def test_a_guessed_hand_leaves_out_what_they_just_played():
     for seed in range(20):
         deck, hand = brain.sample_enemy(st, np.random.default_rng(seed))
         assert len(set(deck)) == 8 and set(just) <= set(deck) and not set(just) & set(hand)
+
+
+# ---------------------------------------------------------- game plans (2026-12-22)
+DECK_HAND = ("Giant", "Knight", "Archers", "Arrows")
+
+
+def test_saves_elixir_for_a_giant_push_when_nothing_is_coming():
+    p = brain.plan(state([], hand=DECK_HAND, elixir=6.0), budget_ms=1e9)
+    assert p.action == NOOP
+
+
+def test_starts_a_giant_push_from_the_back_with_enough_elixir():
+    p = brain.plan(state([], hand=DECK_HAND, elixir=9.0), budget_ms=1e9)
+    card, x, y = decode_action(p.action)
+    assert BY_ID[card].name == "Giant" and y >= 24, p.why
+
+
+def test_supports_a_walking_giant():
+    st = state([unit("Giant", +1, 3, 18)], hand=("Musketeer", "Knight", "Arrows", "Fireball"), elixir=6.0)
+    p = brain.plan(st, budget_ms=1e9)
+    card, x, y = decode_action(p.action)
+    assert BY_ID[card].name in ("Musketeer", "Knight") and x <= 6, p.why
+
+
+def test_does_not_arrow_a_lone_mini_pekka():
+    st = state([unit("Mini P.E.K.K.A", -1, 13, 21)], hand=("Arrows", "Fireball", "Giant", "Archers"), elixir=7.0)
+    p = brain.plan(st, budget_ms=1e9)
+    assert p.action == NOOP or BY_ID[decode_action(p.action)[0]].name not in ("Arrows", "Fireball"), p.why
+
+
+def test_spell_worth_counts_a_swarm_not_a_single_tank():
+    st = state([unit("Goblins", -1, 4, 18), unit("Goblins", -1, 4.5, 18.5), unit("Goblins", -1, 3.5, 18.5)],
+               hand=("Arrows", "Fireball", "Giant", "Archers"))
+    arrows = BY_NAME["Arrows"].id
+    assert brain.spell_worth(st, arrows, 4, 18) >= brain.SPELL_TRADE * 3
+    st.units = [unit("Mini P.E.K.K.A", -1, 4, 18)]
+    assert brain.spell_worth(st, arrows, 4, 18) < brain.SPELL_TRADE * 3

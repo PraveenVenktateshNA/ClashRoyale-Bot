@@ -18,7 +18,7 @@ from dataclasses import dataclass
 import numpy as np
 
 import scripted
-from cards import BY_ID, CARDS, COSTS, IS_SPELL, LEVEL_SCALE, Kind
+from cards import BY_ID, CARDS, COSTS, IS_BUILDING, IS_SPELL, LEVEL_SCALE, Kind
 from engine import KING_HP, PRINCESS_HP, Engine
 from state import ARENA_H, ELIXIR_MAX, NOOP, State, decode_action, encode_action
 
@@ -160,6 +160,8 @@ class Idea:
     card_id: int
     score: float            # the card rules' opinion; 0 for grid ideas
     why: str
+    bonus: float = 0.0      # plan-level nudge: push, support, tank
+    need: float = None      # gain it must beat; None: the usual bar
 
 
 TROOP_TILES = [(x, y) for y in (17, 19, 21, 24, 28) for x in (2, 4, 7, 10, 13, 15)] + [(8, 30), (9, 30)]
@@ -189,6 +191,92 @@ def ideas(st: State, wide=True):
                 if k < len(lst):
                     out.setdefault(lst[k][0], Idea(*lst[k], 0.0, "search"))
     return list(out.values())
+
+
+# ------------------------------------------------------------ game plans
+#
+# The look-ahead is 10 s. A Giant needs ~8 s just to reach a tower, and the
+# elixir for its support comes later still, so the search alone never saw a
+# Giant push pay: live 2026-12-22 the bot spent elixir as it came (39 plays a
+# match), had 5 for the Giant in 9 of 213 moments and played it once. These
+# rules supply the longer plan; the search still checks each concrete play.
+
+GAME_PLANS = True        # push / support / tank / spell-trade rules below; off = search alone
+SPELL_TRADE = 0.5       # a spell must take out this share of its cost in enemy elixir (Arrows on 3 goblins: 1.5 of 3)
+PUSH_AT = 8.0           # save to this before starting a tank push (tank + support)
+PUSH_BONUS = 0.15
+SUPPORT_BONUS = 0.10
+TANK_BONUS = 0.05
+
+
+def spell_worth(st: State, card_id, x, y):
+    """Elixir a spell at (x, y) takes out: a kill counts the unit's share of
+    its card's cost, a hit counts half the damaged share. A tower it can
+    finish counts 10. Live 2026-12-22 the search cast Arrows on one
+    Mini P.E.K.K.A and four times on a Tombstone's skeletons."""
+    dmg = scripted.damage(card_id, st.own_levels[card_id])
+    r = scripted.SPELL_RADII.get(BY_ID[card_id].name, scripted.SPELL_RADIUS)
+    worth = 0.0
+    for u in st.units:
+        if u.team != -1 or np.hypot(u.x - x, u.y - y) > r:
+            continue
+        c = BY_ID[u.card_id]
+        hp = max(1.0, scripted.max_hp(u.card_id, u.level) * u.hp_frac)
+        share = COSTS[u.card_id] / max(1, c.count)
+        worth += share if dmg >= hp else 0.5 * share * dmg / hp
+    for (tx, ty), hp in zip(((3, 6), (14, 6)), st.enemy_towers):
+        if 0 < hp < 0.25 and np.hypot(tx - x, ty - y) <= r + 1.5:
+            worth += 10.0               # finishing blows are left to the search to judge
+    return worth
+
+
+def _tanks(cards):
+    return [c for c in dict.fromkeys(cards) if scripted.ROLE.get(BY_ID[c].name) == "tank"]
+
+
+def _threatened(st: State):
+    """Anything of theirs on or near our half."""
+    return [u for u in st.units if u.team == -1 and u.y >= 14 and not IS_BUILDING[u.card_id]]
+
+
+def saving(st: State):
+    """Holding elixir for a tank push: a tank in hand, nothing of theirs on
+    our side, and not yet enough for the tank plus support."""
+    return bool(_tanks(st.hand)) and not _threatened(st) and st.own_elixir < PUSH_AT
+
+
+def plan_ideas(st: State):
+    """Push, support and tank ideas, with their nudges."""
+    out = []
+    lanes = (3, 14)
+    threats = _threatened(st)
+    for t in _tanks(st.hand):
+        if COSTS[t] > st.own_elixir:
+            continue
+        if not threats and st.own_elixir >= PUSH_AT:
+            # behind our princess tower: support has time to join it
+            weak = int(np.argmin(st.enemy_towers[:2]))
+            for i, x in enumerate(lanes):
+                for y in (28, 24):
+                    b = PUSH_BONUS * (1.0 if i == weak else 0.7)
+                    out.append(Idea(encode_action(t, x, y), t, 0.0, "push: tank at the back", b, -0.02))
+        threat = scripted.biggest_threat(st)
+        if threat is not None and threats:
+            # a tank in front of the tower soaks what is coming, then walks on as a counter-push
+            x = int(np.clip(round(threat.x), 2, 15))
+            y = int(np.clip(round(threat.y + 2), 17, 26))
+            out.append(Idea(encode_action(t, x, y), t, 0.0, "tank: soak their push", TANK_BONUS))
+    ours = [u for u in st.units if u.team == +1 and scripted.ROLE.get(BY_ID[u.card_id].name) == "tank"]
+    if ours:
+        g = min(ours, key=lambda u: u.y)            # the one furthest up the field
+        for c in dict.fromkeys(st.hand):
+            role = scripted.ROLE.get(BY_ID[c].name)
+            if role not in ("ranged", "air", "melee-dps", "swarm") or COSTS[c] > st.own_elixir:
+                continue
+            x = int(np.clip(round(g.x), 1, 16))
+            y = int(np.clip(round(g.y + 1.5), 17, 30))   # just behind it, or at the bridge once it has crossed
+            out.append(Idea(encode_action(c, x, y), c, 0.0, f"support the {BY_ID[g.card_id].name}", SUPPORT_BONUS))
+    return out
 
 
 def _ignores_threat(st: State):
@@ -236,14 +324,38 @@ def choose(bases, st: State, team=+1, horizon=HORIZON, budget_ms=BUDGET_MS, wide
     Two rounds: every idea in one world, then the best `keep` in all of them.
     A play must beat waiting on average, so one lucky world cannot carry it."""
     cands = ideas(st, wide)
+    have = {c.action: c for c in cands}
+    for c in (plan_ideas(st) if GAME_PLANS else []):
+        old = have.get(c.action)
+        if old is None:
+            cands.insert(0, c)
+        else:
+            old.bonus, old.why = max(old.bonus, c.bonus), c.why
+            old.need = c.need if old.need is None else min(old.need, c.need if c.need is not None else old.need)
+    # any troop that lands close behind our walking tank backs it up
+    tanks = [u for u in st.units if u.team == +1 and scripted.ROLE.get(BY_ID[u.card_id].name) == "tank"]
+    if tanks and GAME_PLANS:
+        g = min(tanks, key=lambda u: u.y)
+        for c in cands:
+            if IS_SPELL[c.card_id] or scripted.ROLE.get(BY_ID[c.card_id].name) in ("tank", "building"):
+                continue
+            _, x, y = decode_action(c.action)
+            if abs(x - g.x) <= 2.5 and max(17, g.y - 1) <= y <= max(17, g.y) + 4:
+                c.bonus, c.why = max(c.bonus, SUPPORT_BONUS), f"support the {BY_ID[g.card_id].name}"
+    hold = GAME_PLANS and saving(st)
+    if hold:                            # only spells, judged on their trade, while saving
+        cands = [c for c in cands if IS_SPELL[c.card_id]]
+    cands = [c for c in cands if not GAME_PLANS or not IS_SPELL[c.card_id] or
+             spell_worth(st, c.card_id, *decode_action(c.action)[1:]) >= SPELL_TRADE * COSTS[c.card_id]]
+    cands.sort(key=lambda c: -c.bonus)  # plan ideas are tried first, so time never runs out on them
     if not cands:
-        return None
+        return Planned(NOOP, 0.0, 0.0, "saving for a push" if hold else "no play worth it", 0, 0.0, 0, [])
     t0 = time.perf_counter()
     spent = lambda: (time.perf_counter() - t0) * 1e3
     hold_ends = [play_out(b, NOOP, horizon, team) for b in bases]
     n = len(bases)
     ignores = _ignores_threat(st)
-    prior = lambda c: (0.0 if IS_SPELL[c.card_id] else RULE_PRIOR * c.score) - IGNORE_COST * ignores(c)
+    prior = lambda c: (0.0 if IS_SPELL[c.card_id] else RULE_PRIOR * c.score) - IGNORE_COST * ignores(c) + c.bonus
     ends, tried = [], []
     for c in cands:
         if spent() > 0.55 * budget_ms and tried:
@@ -271,7 +383,7 @@ def choose(bases, st: State, team=+1, horizon=HORIZON, budget_ms=BUDGET_MS, wide
     for k, (g, c) in enumerate(first[:keep]):
         g = float(np.mean([g] + more.get(k, [])))
         options.append([action_name(c.action), c.why, round(g, 4), round(c.score, 3)])
-        if g <= (SPELL_MIN_GAIN if IS_SPELL[c.card_id] else PLAY_MIN_GAIN):
+        if g <= (c.need if c.need is not None else SPELL_MIN_GAIN if IS_SPELL[c.card_id] else PLAY_MIN_GAIN):
             continue
         if g + prior(c) > best_adj:
             best, best_gain, best_adj = c, g, g + prior(c)
