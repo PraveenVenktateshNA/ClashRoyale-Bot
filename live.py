@@ -124,7 +124,7 @@ def really_a_match(img) -> bool:
 
 
 def decide(img, t: float, enemy: OpponentModel, own_levels, units=None, towers=None, pending=(), seed=0,
-           spells_ok=True):
+           spells_ok=True, hand=None):
     """One decision from one frame. Pure.
 
     -> (state, hand_slots, Planned or None, blind_slot or None)
@@ -139,6 +139,9 @@ def decide(img, t: float, enemy: OpponentModel, own_levels, units=None, towers=N
     `pending` are our cards tapped but not visible yet, see brain.worlds."""
     slots, _, greyed = perceive.read_hand_detail(img)
     st = perceive.perceive(img, t, own_levels=own_levels, king_level=KING_LEVEL, enemy=enemy)
+    if hand is not None:                # a perceive.HandMemory
+        slots = hand.update(img, slots)
+        st.hand = [c for c in slots if c is not None]
     if towers is not None:              # (own TowerFilter, enemy TowerFilter)
         st.own_towers = towers[0].update(st.own_towers)
         st.enemy_towers = towers[1].update(st.enemy_towers)
@@ -164,6 +167,7 @@ class Mind:
         self.enemy = OpponentModel()
         self.tracker = Tracker(DECK)
         self.plays = PlayWatcher()
+        self.hand = perceive.HandMemory(DECK)
         self.mine = []          # our taps: dict(card, x, y, t, slot, landed)
         self.last_t = 0.0
 
@@ -390,7 +394,7 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                     try:
                         st, slots, p, blind = decide(img, t, mind.enemy, levels, units, mind.towers,
                                                      mind.pending(units, t), seed=int(t * 10),
-                                                     spells_ok=mind.spells_ok(t))
+                                                     spells_ok=mind.spells_ok(t), hand=mind.hand)
                         panel.note(t, st=st, plan=p, slots=slots)
                     except Exception as err:
                         # One bad reading must never end a match: skip this
@@ -436,6 +440,7 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                                   why=p.why, options=p.options, rollouts=p.rollouts,
                                   dry_run=dry_run)
                         panel.note(t, played=action)
+                        mind.hand.played(slots.index(card_id), card_id)
                         if not dry_run:
                             capture.act(action, slots, shape)
                             mind.mine.append(dict(card=card_id, x=tx, y=ty, t=time.perf_counter() - t0,

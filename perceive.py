@@ -391,6 +391,49 @@ def read_hand_detail(img, layout: Layout = LAYOUT, templates=None, grey=None):
     return ids, scores, greyed
 
 
+def slot_empty(img, slot: int, layout: Layout = LAYOUT) -> bool:
+    """The slot shows the plain blue card back: a card was just played."""
+    c = _slot_crop(img, slot, layout).astype(int)
+    if c.size == 0:
+        return False
+    return float(((c[..., 2] > c[..., 0] + 60) & (c[..., 2] > 120)).mean()) > 0.6
+
+
+class HandMemory:
+    """A card stays in its slot until we play it, so a slot we cannot read
+    still holds what we last read there. Live 2026-12-22 the reader named
+    only a quarter of hand readings: a card half-lit by the elixir sweep
+    matches neither the colour nor the grey template."""
+
+    def __init__(self, deck=None):
+        self.slots = [None] * 4
+        self.deck = list(deck or [])
+        self.history = []               # cards we played, oldest first
+
+    def update(self, img, read):
+        out = list(read)
+        for i, c in enumerate(read):
+            if c is not None:
+                self.slots[i] = c
+            elif slot_empty(img, i):
+                self.slots[i] = None
+            elif self.slots[i] is not None and self.slots[i] not in read:
+                out[i] = self.slots[i]
+        # The cycle: the four cards out of hand are the last four played, so
+        # a newly dealt card nobody could read is the one card left over.
+        gaps = [i for i, c in enumerate(out) if c is None and not slot_empty(img, i)]
+        if len(gaps) == 1 and len(self.deck) == 8 and len(self.history) >= 4:
+            left = set(self.deck) - set(self.history[-4:]) - set(c for c in out if c is not None)
+            if len(left) == 1:
+                out[gaps[0]] = self.slots[gaps[0]] = left.pop()
+        return out
+
+    def played(self, slot, card=None):
+        self.slots[slot] = None
+        if card is not None:
+            self.history.append(card)
+
+
 def read_hand(img, layout: Layout = LAYOUT, templates=None):
     """-> [card_id or None] x4, plus the match confidence for each slot."""
     ids, scores, _ = read_hand_detail(img, layout, templates)
