@@ -376,6 +376,8 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
 
                 if screen == "match" and not in_match and not really_a_match(img):
                     screen = "other"
+                if screen != "other":
+                    other_since = None      # a match or result screen is not being stuck
                 if screen == "match":
                     last_match_seen = now
                     if not in_match:
