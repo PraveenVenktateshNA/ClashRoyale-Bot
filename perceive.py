@@ -171,7 +171,15 @@ def _bar_fill(crop, ours: bool, anchored=False) -> float:
         if counts.max() == 0:
             return 0.0
     elif counts.max() < 0.15 * crop.shape[1]:
-        return 0.0                              # destroyed: no bar at all
+        # Nothing long enough for a bar -- but a nearly dead tower's bar is
+        # short too: 153 of 1890 HP is 8% (live 2026-12-22 it read as
+        # destroyed and the bot stopped attacking it). A short run that
+        # starts at the bar's left edge is still a bar.
+        anchored = fill[:, : max(4, crop.shape[1] // 11)].mean(axis=1) > 0.5
+        short = np.where(anchored, counts, 0)
+        if short.max() < 2:
+            return 0.0                          # destroyed: no bar at all
+        counts = short
     row = int(np.argmax(counts))
     on = np.flatnonzero(fill[row])
     return float(np.clip((on.max() + 1) / crop.shape[1], 0.0, 1.0))

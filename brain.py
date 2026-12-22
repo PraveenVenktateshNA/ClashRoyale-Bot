@@ -207,6 +207,8 @@ PUSH_AT = 8.0           # save to this before starting a tank push (tank + suppo
 PUSH_BONUS = 0.15
 SUPPORT_BONUS = 0.10
 TANK_BONUS = 0.05
+SAVE_THROUGH_MINOR = False   # keep saving while only small threats are on our side
+STINGY_GAIN = None           # with a tank in hand, other plays must beat this gain
 
 
 def spell_worth(st: State, card_id, x, y):
@@ -239,10 +241,16 @@ def _threatened(st: State):
     return [u for u in st.units if u.team == -1 and u.y >= 14 and not IS_BUILDING[u.card_id]]
 
 
+def _minor(threats, st):
+    return sum(COSTS[u.card_id] / max(1, BY_ID[u.card_id].count) for u in threats) <= 3.5 and \
+        all(scripted._threat_weight(u, st) < SERIOUS for u in threats)
+
+
 def saving(st: State):
     """Holding elixir for a tank push: a tank in hand, nothing of theirs on
     our side, and not yet enough for the tank plus support."""
-    return bool(_tanks(st.hand)) and not _threatened(st) and st.own_elixir < PUSH_AT
+    th = _threatened(st)
+    return bool(_tanks(st.hand)) and (not th or SAVE_THROUGH_MINOR and _minor(th, st)) and st.own_elixir < PUSH_AT
 
 
 def plan_ideas(st: State):
@@ -383,7 +391,11 @@ def choose(bases, st: State, team=+1, horizon=HORIZON, budget_ms=BUDGET_MS, wide
     for k, (g, c) in enumerate(first[:keep]):
         g = float(np.mean([g] + more.get(k, [])))
         options.append([action_name(c.action), c.why, round(g, 4), round(c.score, 3)])
-        if g <= (c.need if c.need is not None else SPELL_MIN_GAIN if IS_SPELL[c.card_id] else PLAY_MIN_GAIN):
+        bar = c.need if c.need is not None else SPELL_MIN_GAIN if IS_SPELL[c.card_id] else PLAY_MIN_GAIN
+        if STINGY_GAIN is not None and c.need is None and c.bonus == 0 and _tanks(st.hand) and \
+                not _tanks([c.card_id]) and GAME_PLANS:
+            bar = max(bar, STINGY_GAIN)
+        if g <= bar:
             continue
         if g + prior(c) > best_adj:
             best, best_gain, best_adj = c, g, g + prior(c)
