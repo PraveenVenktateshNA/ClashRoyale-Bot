@@ -338,6 +338,8 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
         watcher = Watcher()
         watcher.look(np.zeros((1206, 540, 3), np.uint8))        # load and warm up before the match
 
+    from viewer import Panel
+    panel = Panel()             # the second screen: python viewer.py
     played = 0
     tally = []
     in_match = False
@@ -377,6 +379,8 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                             f"(elixir about {mind.enemy.elixir:.1f})")
                         rec.event("enemy_play", t=round(e["t"], 2), card=BY_ID[e["card"]].name,
                                   x=round(e["x"], 1), y=round(e["y"], 1))
+                        panel.note(t, enemy=BY_ID[e["card"]].name)
+                    panel.draw(img, t, seen, mind.tracker.units(t), mind)
                     if now - last_deploy < AFTER_DEPLOY or now - last_decide < DECIDE_EVERY:
                         rec.frame(img, now, t=round(t, 2), screen=screen)
                         time.sleep(0.005)
@@ -387,6 +391,7 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                         st, slots, p, blind = decide(img, t, mind.enemy, levels, units, mind.towers,
                                                      mind.pending(units, t), seed=int(t * 10),
                                                      spells_ok=mind.spells_ok(t))
+                        panel.note(t, st=st, plan=p, slots=slots)
                     except Exception as err:
                         # One bad reading must never end a match: skip this
                         # decision, keep the evidence, look again.
@@ -430,6 +435,7 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                                   hand=[BY_ID[c].name if c is not None else None for c in slots],
                                   why=p.why, options=p.options, rollouts=p.rollouts,
                                   dry_run=dry_run)
+                        panel.note(t, played=action)
                         if not dry_run:
                             capture.act(action, slots, shape)
                             mind.mine.append(dict(card=card_id, x=tx, y=ty, t=time.perf_counter() - t0,
@@ -447,6 +453,7 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                     continue
 
                 # ---------------------------------------------- between matches
+                panel.draw(img, status=screen)
                 # A match is over when the RESULT screen appears. Merely losing
                 # sight of the match is not enough: the notification shade pulled
                 # down over the game ended match 1 after 6s, 2026-12-02. The

@@ -61,7 +61,11 @@ BARS = {
 SKIN_BARS = {
     "enemy_left":  (175/1080, 310/1080,  396/2412,  456/2412),
     "enemy_right": (812/1080, 947/1080,  396/2412,  456/2412),
-}  # our own towers always use our (default) skin; there blue walls fool it
+}
+# The enemy king's bar moves too (seen at ~184 on 2026-12-22, box was 226..262),
+# and its old box read the cake tower's red icing as a 46% bar. Read it only as
+# a bar that starts at the box's left edge, anywhere in this taller band.
+KING_BAND = (476/1080, 654/1080, 150/2412, 266/2412)  # our own towers always use our (default) skin; there blue walls fool it
 # State wants towers in the order (left, right, king).
 OUR_BARS = ("our_left", "our_right", "our_king")
 ENEMY_BARS = ("enemy_left", "enemy_right", "enemy_king")
@@ -88,7 +92,10 @@ def read_tower_fracs(img, ours: bool):
     the tower."""
     out = []
     for i, key in enumerate(OUR_BARS if ours else ENEMY_BARS):
-        frac = _bar_fill(_rect(img, BARS[key]), ours)
+        if key == "enemy_king":
+            frac = _bar_fill(_rect(img, KING_BAND), ours, anchored=True)
+        else:
+            frac = _bar_fill(_rect(img, BARS[key]), ours)
         if frac == 0.0 and key in SKIN_BARS:
             frac = _bar_fill(_rect(img, SKIN_BARS[key]), ours, anchored=True)
         # A KING with no bar is undamaged, not dead: Clash Royale only draws
