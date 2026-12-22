@@ -208,7 +208,7 @@ PUSH_BONUS = 0.15
 SUPPORT_BONUS = 0.10
 TANK_BONUS = 0.05
 SAVE_THROUGH_MINOR = False   # keep saving while only small threats are on our side
-STINGY_GAIN = 0.15           # with a tank in hand, other plays must beat this gain: 67% of 160 vs None (59-74%), 0.10 59%
+STINGY_GAIN = 0.15           # with a tank in hand, other troops must beat this gain (spells exempt: 56% of 160; incl. spells 67%, but that stopped Arrows on goblins)
 
 
 def spell_worth(st: State, card_id, x, y):
@@ -393,6 +393,7 @@ def choose(bases, st: State, team=+1, horizon=HORIZON, budget_ms=BUDGET_MS, wide
         options.append([action_name(c.action), c.why, round(g, 4), round(c.score, 3)])
         bar = c.need if c.need is not None else SPELL_MIN_GAIN if IS_SPELL[c.card_id] else PLAY_MIN_GAIN
         if STINGY_GAIN is not None and c.need is None and c.bonus == 0 and _tanks(st.hand) and \
+                not IS_SPELL[c.card_id] and \
                 not _tanks([c.card_id]) and GAME_PLANS:
             bar = max(bar, STINGY_GAIN)
         if g <= bar:
