@@ -208,7 +208,7 @@ PUSH_BONUS = 0.15
 SUPPORT_BONUS = 0.10
 TANK_BONUS = 0.05
 SAVE_THROUGH_MINOR = False   # keep saving while only small threats are on our side
-STINGY_GAIN = None           # with a tank in hand, other plays must beat this gain
+STINGY_GAIN = 0.15           # with a tank in hand, other plays must beat this gain: 67% of 160 vs None (59-74%), 0.10 59%
 
 
 def spell_worth(st: State, card_id, x, y):
