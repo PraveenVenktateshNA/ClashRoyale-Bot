@@ -207,6 +207,8 @@ PUSH_AT = 8.0           # save to this before starting a tank push (tank + suppo
 PUSH_BONUS = 0.15
 SUPPORT_BONUS = 0.10
 TANK_BONUS = 0.05
+FULL = 9.5                  # elixir at which waiting starts to waste it
+LEAK_BAR = -0.01            # (live 2026-12-22: held 10 elixir for 16 s while a Valkyrie walked in)
 SAVE_THROUGH_MINOR = False   # keep saving while only small threats are on our side
 STINGY_GAIN = 0.15           # with a tank in hand, other troops must beat this gain (spells exempt: 56% of 160; incl. spells 67%, but that stopped Arrows on goblins)
 
@@ -396,6 +398,8 @@ def choose(bases, st: State, team=+1, horizon=HORIZON, budget_ms=BUDGET_MS, wide
                 not IS_SPELL[c.card_id] and \
                 not _tanks([c.card_id]) and GAME_PLANS:
             bar = max(bar, STINGY_GAIN)
+        if st.own_elixir >= FULL:       # at full, holding leaks elixir: any play not clearly bad is better
+            bar = min(bar, LEAK_BAR)
         if g <= bar:
             continue
         if g + prior(c) > best_adj:

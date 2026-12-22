@@ -167,15 +167,15 @@ def _bar_fill(crop, ours: bool, anchored=False) -> float:
     if anchored:
         # A tower bar starts at the box's left edge, beside the level crown;
         # red decorations, berries and troops' short bars do not.
-        counts = np.where(fill[:, : max(2, crop.shape[1] // 8)].mean(axis=1) > 0.5, counts, 0)
-        if counts.max() == 0:
+        counts = np.where(fill[:, : max(4, crop.shape[1] // 11)].sum(axis=1) >= 2, counts, 0)
+        if counts.max() < 2:            # a nearly dead tower's bar is a sliver (94 HP, 2026-12-22)
             return 0.0
     elif counts.max() < 0.15 * crop.shape[1]:
         # Nothing long enough for a bar -- but a nearly dead tower's bar is
         # short too: 153 of 1890 HP is 8% (live 2026-12-22 it read as
         # destroyed and the bot stopped attacking it). A short run that
         # starts at the bar's left edge is still a bar.
-        anchored = fill[:, : max(4, crop.shape[1] // 11)].mean(axis=1) > 0.5
+        anchored = fill[:, : max(4, crop.shape[1] // 11)].sum(axis=1) >= 2
         short = np.where(anchored, counts, 0)
         if short.max() < 2:
             return 0.0                          # destroyed: no bar at all
