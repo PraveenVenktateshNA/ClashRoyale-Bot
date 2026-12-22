@@ -383,9 +383,19 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                         continue
                     last_decide = now
 
-                    st, slots, p, blind = decide(img, t, mind.enemy, levels, units, mind.towers,
-                                                 mind.pending(units, t), seed=int(t * 10),
-                                                 spells_ok=mind.spells_ok(t))
+                    try:
+                        st, slots, p, blind = decide(img, t, mind.enemy, levels, units, mind.towers,
+                                                     mind.pending(units, t), seed=int(t * 10),
+                                                     spells_ok=mind.spells_ok(t))
+                    except Exception as err:
+                        # One bad reading must never end a match: skip this
+                        # decision, keep the evidence, look again.
+                        import traceback
+                        say(f"t={t:6.1f}  decision failed, skipped: {err!r}")
+                        rec.event("error", t=round(t, 2), error=repr(err),
+                                  trace=traceback.format_exc()[-1500:])
+                        rec.frame(img, now, t=round(t, 2), screen=screen)
+                        continue
                     for m in mind.check_landed(slots, t):
                         rec.event("landed", t=round(m["t"], 2), card=BY_ID[m["card"]].name, ok=m["landed"])
                         if not m["landed"]:

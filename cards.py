@@ -187,7 +187,13 @@ def scale(base: float, level: int, start_level: int) -> int:
 
 def card_level_or_start(card_id: int, level: int = None) -> int:
     """`None` means 'whatever a fresh account has', which is rarity-dependent."""
-    return BY_ID[card_id].start_level if level is None else level
+    c = BY_ID[card_id]
+    if level is None:
+        return c.start_level
+    # A level outside the card's range means the eyes misnamed the card or
+    # misread its badge (live, 2026-12-22: a level-5 badge on a card that
+    # starts at 9 crashed a match). Use the nearest possible level.
+    return int(min(max(level, c.start_level), MAX_LEVEL))
 
 
 def max_hp(card_id: int, level: int = None) -> int:

@@ -54,6 +54,14 @@ BARS = {
     "our_right":   (812/1080, 947/1080, 1482/2412, 1518/2412),
     "our_king":    (476/1080, 654/1080, 1776/2412, 1812/2412),
 }
+# Enemy bars sit ~40 px higher on some towers (the Christmas cake skin on
+# 2026-12-22, and many opponents on 2026-12-11): the default box then finds
+# nothing and a full tower read as destroyed.
+# Searched only when the default box finds no bar.
+SKIN_BARS = {
+    "enemy_left":  (175/1080, 310/1080,  396/2412,  456/2412),
+    "enemy_right": (812/1080, 947/1080,  396/2412,  456/2412),
+}  # our own towers always use our (default) skin; there blue walls fool it
 # State wants towers in the order (left, right, king).
 OUR_BARS = ("our_left", "our_right", "our_king")
 ENEMY_BARS = ("enemy_left", "enemy_right", "enemy_king")
@@ -81,6 +89,8 @@ def read_tower_fracs(img, ours: bool):
     out = []
     for i, key in enumerate(OUR_BARS if ours else ENEMY_BARS):
         frac = _bar_fill(_rect(img, BARS[key]), ours)
+        if frac == 0.0 and key in SKIN_BARS:
+            frac = _bar_fill(_rect(img, SKIN_BARS[key]), ours, anchored=True)
         # A KING with no bar is undamaged, not dead: Clash Royale only draws
         # the King Tower's bar once it has taken damage, and a destroyed king
         # ends the match, so we would never be reading a frame after that.
@@ -129,7 +139,7 @@ class TowerFilter:
         return [self.value[0] == 0.0, self.value[1] == 0.0]
 
 
-def _bar_fill(crop, ours: bool) -> float:
+def _bar_fill(crop, ours: bool, anchored=False) -> float:
     """Fraction of a tower HP bar that is still coloured.
 
     The HP number is printed in white ON the bar, so a contiguous run of fill
@@ -147,7 +157,13 @@ def _bar_fill(crop, ours: bool) -> float:
     fill = ((B > 200) & (G > 130) & (R < 130) if ours
             else (R > 150) & (R - G > 100) & (B > 30) & (B < 175))
     counts = fill.sum(axis=1)
-    if counts.max() < 0.15 * crop.shape[1]:
+    if anchored:
+        # A tower bar starts at the box's left edge, beside the level crown;
+        # red decorations, berries and troops' short bars do not.
+        counts = np.where(fill[:, : max(2, crop.shape[1] // 8)].mean(axis=1) > 0.5, counts, 0)
+        if counts.max() == 0:
+            return 0.0
+    elif counts.max() < 0.15 * crop.shape[1]:
         return 0.0                              # destroyed: no bar at all
     row = int(np.argmax(counts))
     on = np.flatnonzero(fill[row])
