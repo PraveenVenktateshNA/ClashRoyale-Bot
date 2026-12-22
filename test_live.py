@@ -242,14 +242,14 @@ def test_run_plays_back_to_back_matches(tmp_path, monkeypatch):
 
     assert [r["how"] for r in ends] == ["result screen", "result screen"]
     assert kinds.count("battle_pressed") == 2, "Battle once per match, no more"
-    assert kinds.count("ok_pressed") == 2
-    assert [p for p, *_ in taps] == ["home", "result", "home", "result"], \
+    assert kinds.count("ok_pressed") == 1      # after the last match the result screen is left alone
+    assert [p for p, *_ in taps] == ["home", "result", "home"], \
         "only ever taps Battle on home and OK on the result screen"
     assert plays, "it played cards during the matches"
     readings = [r for r in log if r["kind"] == "reading"]
     assert len(readings) >= len(plays) and all(r["frame"] for r in readings), \
         "every decision logs what it read, tied to a saved frame"
-    assert script["phase"] == "home", "stopped on home after the 2nd match"
+    assert script["phase"] == "result", "stopped on the result screen after the 2nd match, nothing pressed"
 
 
 def test_run_stops_on_a_screen_it_does_not_know(tmp_path, monkeypatch):

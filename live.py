@@ -60,6 +60,10 @@ RED_BANNER = (0.30, 0.70, 0.345, 0.380)
 BLUE_BANNER = (0.30, 0.70, 0.575, 0.610)
 BANNER = 0.30
 OK_TAP = (0.501, 0.849)          # measured centre, blue (80, 172, 254)
+# Measured on the 2026-12-22 result screen: a yellow "Play Again" button left
+# of OK (which moves right to make room). It skips the reward screens.
+PLAY_AGAIN_TAP = (0.345, 0.850)
+PLAY_AGAIN_RECT = (0.25, 0.44, 0.83, 0.87)
 MATCH_PINK = 0.25
 HOME_YELLOW = 0.35
 
@@ -121,6 +125,10 @@ def really_a_match(img) -> bool:
     started a match that did not exist. A real match shows tower health bars."""
     bars = perceive.read_tower_fracs(img, ours=True)[:2] + perceive.read_tower_fracs(img, ours=False)[:2]
     return sum(f > 0.02 for f in bars) >= 2
+
+
+def _play_again_visible(img) -> bool:
+    return PLAY_AGAIN_TAP is not None and _frac(img, PLAY_AGAIN_RECT, _yellow) > 0.35
 
 
 def decide(img, t: float, enemy: OpponentModel, own_levels, units=None, towers=None, pending=(), seed=0,
@@ -492,6 +500,22 @@ def run(matches=1, dry_run=False, units=True, seconds=None, verbose=True):
                     continue
 
                 h, w = shape
+                if screen == "result" and matches and played >= matches:
+                    # the last match: leave the result screen as it is (its
+                    # Play Again / OK buttons are the person's to press)
+                    rec.still(img, f"result_{played}.png")
+                    say(f"\nall {played} match(es) played")
+                    break
+                if screen == "result" and PLAY_AGAIN_TAP is not None:
+                    # Play Again goes straight to the next match, past the
+                    # reward and chest screens that OK leads to
+                    if _play_again_visible(img):
+                        if not dry_run and now - last_ok > TAP_COOLDOWN:
+                            capture.tap(int(PLAY_AGAIN_TAP[0] * w), int(PLAY_AGAIN_TAP[1] * h))
+                            last_ok = now
+                            rec.event("play_again_pressed")
+                            say("pressed Play Again")
+                    continue
                 if screen == "result":
                     if not dry_run and now - last_ok > TAP_COOLDOWN:
                         capture.tap(int(OK_TAP[0] * w), int(OK_TAP[1] * h))
