@@ -11,3 +11,4 @@ models/hf/
 models/finetune/
 fixtures/
 third_party/
+docs/
