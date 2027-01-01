@@ -1,3 +1,9 @@
 numpy
-pytest
 Pillow
+opencv-python
+torch
+torchvision
+ultralytics
+huggingface_hub
+pyarrow
+pytest
